@@ -579,6 +579,9 @@ class PokerBot(Bot):
                 sims = min(560, int(sims * 1.3))
             eq = range_equity_mc(hole, board, opp_ranges, sims=sims, rng=self.rng)
 
+        # Risk-averse: on paired boards without a strong made hand, discount equity
+        if binfo.get("paired") and not (hinfo.get("is_set") or hinfo.get("is_trips") or hinfo.get("is_two_pair")):
+            eq = eq * 0.85
         facing = s.to_call > 0
         if facing:
             teacher_action = self._postflop_facing_bet(
@@ -721,6 +724,9 @@ class PokerBot(Bot):
                 size = 0.56 if st == "flop" else 0.72
             return self._bet_pot_frac(s, size, jam_thresh=jt)
 
+        # Paired board: check unless we have a strong made hand (trips/full house)
+        if binfo.get("paired") and not is_monster and not hinfo.get("is_set") and not hinfo.get("is_trips") and not hinfo.get("is_two_pair"):
+            return check()
         # ---------- STRONG MADE VALUE ----------
         if is_strong_made or eq >= 0.72:
             # v11: pot control on turn with one-pair hands (no betting into a check)
@@ -918,6 +924,9 @@ class PokerBot(Bot):
             margin = min(margin, -0.02)
             if bet_frac >= 0.60:
                 margin -= 0.04
+        # paired board: be more cautious when we don't have a strong hand
+        if binfo.get("paired") and not is_strong:
+            margin += 0.10
 
         implied_disc = 0.0
         if cat <= 1:
@@ -951,6 +960,9 @@ class PokerBot(Bot):
         if st == "river" and hinfo["playing_board"] and bet_frac >= 0.35:
             return fold() if not s.can_check else check()
 
+        # v22: on paired boards, fold non-strong hands to big bets
+        if binfo.get("paired") and not is_strong and bet_frac >= 0.50 and eq < pot_odds + 0.15:
+            return check() if s.can_check else fold()
         # v15: with one pair, fold to a big bet unless equity is far above the line
         if cat <= 1 and bet_frac >= 1.00 and eq < pot_odds + 0.20:
             return check() if s.can_check else fold()
