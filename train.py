@@ -155,33 +155,51 @@ def main():
     args = ap.parse_args()
 
     workdir = ROOT / args.workdir
-    if workdir.exists():
-        shutil.rmtree(workdir)
+    shutil.rmtree(workdir, ignore_errors=True)
     workdir.mkdir(parents=True)
 
     base_weights = load_weights(MYBOT / "weights.npz")
     rng = random.Random(args.seed)
 
     # Initial population: copies of current bot
-    population = []  # list of (folder, params, weights)
+    population = []  # list of (params, weights)
     for i in range(args.population):
-        folder = workdir / "gen0" / f"bot{i}"
         params = default_params()
         weights = None
         if base_weights is not None:
             weights = {k: v.copy() for k, v in base_weights.items()}
-        make_individual(folder, params, weights)
-        population.append((folder, params, weights))
+        population.append((params, weights))
 
     best_overall = None  # (score, folder, params, weights)
 
+    import time as _t
+
+    def _rmtree(p):
+        for _ in range(5):
+            try:
+                shutil.rmtree(p, ignore_errors=True)
+                if not p.exists():
+                    return
+            except Exception:
+                pass
+            _t.sleep(0.5)
+
     for gen in range(args.generations):
         gen_dir = workdir / f"gen{gen}"
-        folders = [p[0] for p in population]
+        _rmtree(gen_dir)
+        gen_dir.mkdir(parents=True)
+        # build folders for this generation
+        folders = []
+        pop_with_folders = []
+        for i, (params, weights) in enumerate(population):
+            folder = gen_dir / f"bot{i}"
+            make_individual(folder, params, weights)
+            folders.append(folder)
+            pop_with_folders.append((folder, params, weights))
         print(f"\n=== Generation {gen}: {len(folders)} bots, {args.deals} deals ===")
         scores = run_match(folders, args.deals, args.seed + gen)
         # rank
-        ranked = sorted(population, key=lambda pw: scores.get(pw[0].name, float("-inf")), reverse=True)
+        ranked = sorted(pop_with_folders, key=lambda pw: scores.get(pw[0].name, float("-inf")), reverse=True)
         for pw in ranked:
             sc = scores.get(pw[0].name, float("nan"))
             print(f"  {pw[0].name}: {sc:+.1f} mbb/hand")
@@ -192,47 +210,43 @@ def main():
         best = ranked[0]
         best_score = scores.get(best[0].name, float("-inf"))
         if best_overall is None or best_score > best_overall[0]:
-            best_overall = (best_score, best[0], best[1], best[2])
+            best_overall = (best_score, best[1], best[2])
             # save best
             best_dir = ROOT / "best_bot"
-            if best_dir.exists():
-                shutil.rmtree(best_dir)
+            _rmtree(best_dir)
             shutil.copytree(best[0], best_dir)
             print(f"  -> new best saved to best_bot/ ({best_score:+.1f})")
 
-        # survivors
-        survivors = ranked[: args.population - args.eliminate]
+        # survivors (store params/weights only)
+        survivors = [(pw[1], pw[2]) for pw in ranked[: args.population - args.eliminate]]
         # create children
         new_pop = list(survivors)
         while len(new_pop) < args.population:
             if len(survivors) >= 2 and rng.random() < 0.7:
                 pa = rng.choice(survivors)
                 pb = rng.choice(survivors)
-                child_params = crossover_params(pa[1], pb[1], rng)
-                if pa[2] is not None and pb[2] is not None:
-                    child_weights = crossover_weights(pa[2], pb[2], rng, std=args.weight_noise * 0.5)
+                child_params = crossover_params(pa[0], pb[0], rng)
+                if pa[1] is not None and pb[1] is not None:
+                    child_weights = crossover_weights(pa[1], pb[1], rng, std=args.weight_noise * 0.5)
                 else:
                     child_weights = None
             else:
                 parent = rng.choice(survivors)
-                child_params = mutate_params(parent[1], rng)
-                if parent[2] is not None:
-                    child_weights = mutate_weights(parent[2], rng, std=args.weight_noise)
+                child_params = mutate_params(parent[0], rng)
+                if parent[1] is not None:
+                    child_weights = mutate_weights(parent[1], rng, std=args.weight_noise)
                 else:
                     child_weights = None
             child_params = mutate_params(child_params, rng)
             if child_weights is not None:
                 child_weights = mutate_weights(child_weights, rng, std=args.weight_noise * 0.5)
-            idx = len(new_pop)
-            folder = workdir / f"gen{gen + 1}" / f"bot{idx}"
-            make_individual(folder, child_params, child_weights)
-            new_pop.append((folder, child_params, child_weights))
+            new_pop.append((child_params, child_weights))
 
         population = new_pop
 
     print("\n=== Training done ===")
     if best_overall:
-        print(f"Best score: {best_overall[0]:+.1f} mbb/hand, folder: {best_overall[1]}")
+        print(f"Best score: {best_overall[0]:+.1f} mbb/hand (saved in best_bot/)")
 
 
 if __name__ == "__main__":
