@@ -1,0 +1,239 @@
+"""Evolutionary trainer for the poker bot.
+
+Creates several bot variants (copies of mybot with small parameter and neural-network
+weight changes), plays them against each other in the league format via localplay.py,
+keeps the best performers, mutates them, and repeats for several generations.
+
+Usage:
+    python train.py --generations 5 --deals 100 --population 6 --eliminate 2
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import random
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parent
+MYBOT = ROOT / "mybot"
+LOCALPLAY = ROOT / "localplay.py"
+
+PARAM_RANGES = {
+    "preflop_suited_boost": (5.0, 15.0, 1.0),
+    "preflop_conn_boost": (2.0, 10.0, 0.8),
+    "preflop_gap2_boost": (1.0, 6.0, 0.5),
+    "preflop_high_boost": (1.0, 8.0, 0.6),
+    "raise_decay_k": (0.1, 0.9, 0.08),
+    "three_bet_decay_k": (0.05, 0.5, 0.04),
+    "aggression": (0.7, 1.4, 0.08),
+    "risk_tolerance": (0.7, 1.4, 0.08),
+    "nn_threshold": (0.0, 0.25, 0.03),
+    "explore": (0.0, 0.15, 0.02),
+}
+
+
+def default_params() -> dict:
+    return {
+        "preflop_suited_boost": 10.0,
+        "preflop_conn_boost": 6.0,
+        "preflop_gap2_boost": 3.0,
+        "preflop_high_boost": 4.0,
+        "raise_decay_k": 0.45,
+        "three_bet_decay_k": 0.20,
+        "aggression": 1.0,
+        "risk_tolerance": 1.0,
+        "nn_enabled": True,
+        "nn_threshold": 0.0,
+        "explore": 0.0,
+    }
+
+
+def clamp(v, lo, hi):
+    return max(lo, min(hi, v))
+
+
+def mutate_params(p: dict, rng: random.Random) -> dict:
+    out = dict(p)
+    for k, (lo, hi, std) in PARAM_RANGES.items():
+        if k in out:
+            out[k] = clamp(out[k] + rng.gauss(0.0, std), lo, hi)
+    # occasional nn_enabled toggle
+    if rng.random() < 0.05:
+        out["nn_enabled"] = not bool(out.get("nn_enabled", True))
+    return out
+
+
+def crossover_params(a: dict, b: dict, rng: random.Random) -> dict:
+    out = {}
+    for k in default_params():
+        if k in ("nn_enabled",):
+            out[k] = a.get(k, True) if rng.random() < 0.5 else b.get(k, True)
+            continue
+        va = a.get(k, default_params()[k])
+        vb = b.get(k, default_params()[k])
+        base = (va + vb) / 2.0
+        lo, hi, std = PARAM_RANGES.get(k, (None, None, 0.0))
+        if lo is not None:
+            out[k] = clamp(base + rng.gauss(0.0, std), lo, hi)
+        else:
+            out[k] = base
+    return out
+
+
+def load_weights(path: Path):
+    if not path.exists():
+        return None
+    d = np.load(path)
+    return {k: d[k].copy() for k in d.files}
+
+
+def save_weights(path: Path, w: dict):
+    np.savez_compressed(path, **w)
+
+
+def mutate_weights(w: dict, rng: random.Random, std: float = 0.01) -> dict:
+    out = {}
+    for k, arr in w.items():
+        noise = np.random.default_rng(rng.randrange(1 << 30)).normal(0.0, std, size=arr.shape).astype(arr.dtype)
+        out[k] = (arr + noise).astype(arr.dtype)
+    return out
+
+
+def crossover_weights(a: dict, b: dict, rng: random.Random, std: float = 0.005) -> dict:
+    out = {}
+    for k in a:
+        base = (a[k] + b[k]) / 2.0
+        noise = np.random.default_rng(rng.randrange(1 << 30)).normal(0.0, std, size=base.shape).astype(base.dtype)
+        out[k] = (base + noise).astype(base.dtype)
+    return out
+
+
+def make_individual(folder: Path, params: dict, weights: dict | None, template: Path = MYBOT):
+    if folder.exists():
+        shutil.rmtree(folder)
+    shutil.copytree(template, folder)
+    (folder / "params.json").write_text(json.dumps(params, indent=2))
+    if weights is not None:
+        save_weights(folder / "weights.npz", weights)
+
+
+def run_match(folders: list[Path], deals: int, seed: int) -> dict[str, float]:
+    cmd = [sys.executable, str(LOCALPLAY)] + [str(f) for f in folders] + ["--deals", str(deals), "--seed", str(seed)]
+    proc = subprocess.run(cmd, capture_output=True, text=True, cwd=str(ROOT), timeout=600)
+    text = proc.stdout + "\n" + proc.stderr
+    scores = {}
+    for line in text.splitlines():
+        m = re.match(r"^(\S+)\s+([+-]?\d+\.\d+)", line.strip())
+        if m:
+            name = m.group(1)
+            # name like bot0#0 -> folder basename bot0
+            base = name.split("#")[0]
+            try:
+                scores[base] = float(m.group(2))
+            except ValueError:
+                pass
+    if not scores:
+        print("MATCH OUTPUT:\n" + text[-2000:], file=sys.stderr)
+    return scores
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--generations", type=int, default=5)
+    ap.add_argument("--deals", type=int, default=100)
+    ap.add_argument("--population", type=int, default=6)
+    ap.add_argument("--eliminate", type=int, default=2)
+    ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--workdir", default="variants")
+    ap.add_argument("--weight-noise", type=float, default=0.01)
+    args = ap.parse_args()
+
+    workdir = ROOT / args.workdir
+    if workdir.exists():
+        shutil.rmtree(workdir)
+    workdir.mkdir(parents=True)
+
+    base_weights = load_weights(MYBOT / "weights.npz")
+    rng = random.Random(args.seed)
+
+    # Initial population: copies of current bot
+    population = []  # list of (folder, params, weights)
+    for i in range(args.population):
+        folder = workdir / "gen0" / f"bot{i}"
+        params = default_params()
+        weights = None
+        if base_weights is not None:
+            weights = {k: v.copy() for k, v in base_weights.items()}
+        make_individual(folder, params, weights)
+        population.append((folder, params, weights))
+
+    best_overall = None  # (score, folder, params, weights)
+
+    for gen in range(args.generations):
+        gen_dir = workdir / f"gen{gen}"
+        folders = [p[0] for p in population]
+        print(f"\n=== Generation {gen}: {len(folders)} bots, {args.deals} deals ===")
+        scores = run_match(folders, args.deals, args.seed + gen)
+        # rank
+        ranked = sorted(population, key=lambda pw: scores.get(pw[0].name, float("-inf")), reverse=True)
+        for pw in ranked:
+            sc = scores.get(pw[0].name, float("nan"))
+            print(f"  {pw[0].name}: {sc:+.1f} mbb/hand")
+        if not ranked:
+            print("No scores parsed; aborting.")
+            break
+
+        best = ranked[0]
+        best_score = scores.get(best[0].name, float("-inf"))
+        if best_overall is None or best_score > best_overall[0]:
+            best_overall = (best_score, best[0], best[1], best[2])
+            # save best
+            best_dir = ROOT / "best_bot"
+            if best_dir.exists():
+                shutil.rmtree(best_dir)
+            shutil.copytree(best[0], best_dir)
+            print(f"  -> new best saved to best_bot/ ({best_score:+.1f})")
+
+        # survivors
+        survivors = ranked[: args.population - args.eliminate]
+        # create children
+        new_pop = list(survivors)
+        while len(new_pop) < args.population:
+            if len(survivors) >= 2 and rng.random() < 0.7:
+                pa = rng.choice(survivors)
+                pb = rng.choice(survivors)
+                child_params = crossover_params(pa[1], pb[1], rng)
+                if pa[2] is not None and pb[2] is not None:
+                    child_weights = crossover_weights(pa[2], pb[2], rng, std=args.weight_noise * 0.5)
+                else:
+                    child_weights = None
+            else:
+                parent = rng.choice(survivors)
+                child_params = mutate_params(parent[1], rng)
+                if parent[2] is not None:
+                    child_weights = mutate_weights(parent[2], rng, std=args.weight_noise)
+                else:
+                    child_weights = None
+            child_params = mutate_params(child_params, rng)
+            if child_weights is not None:
+                child_weights = mutate_weights(child_weights, rng, std=args.weight_noise * 0.5)
+            idx = len(new_pop)
+            folder = workdir / f"gen{gen + 1}" / f"bot{idx}"
+            make_individual(folder, child_params, child_weights)
+            new_pop.append((folder, child_params, child_weights))
+
+        population = new_pop
+
+    print("\n=== Training done ===")
+    if best_overall:
+        print(f"Best score: {best_overall[0]:+.1f} mbb/hand, folder: {best_overall[1]}")
+
+
+if __name__ == "__main__":
+    main()

@@ -10,6 +10,7 @@ v6 fixes over v5:
 """
 from __future__ import annotations
 
+import json
 import math
 import random
 import sys
@@ -52,12 +53,26 @@ def _safe_int(val: float) -> int:
     return int(round(val))
 
 
-# Preflop playability tuning (lower percentile = stronger)
-PREFLOP_SUITED_BOOST = 10.0
-PREFLOP_CONN_BOOST = 6.0
-PREFLOP_GAP2_BOOST = 3.0
-PREFLOP_HIGH_BOOST = 4.0
-RAISE_DECAY_K = 0.45
+# Preflop playability tuning (lower percentile = stronger).
+# Values can be overridden per bot via params.json in the bot folder.
+_PARAMS_PATH = Path(__file__).resolve().parent / "params.json"
+_PARAMS = {}
+if _PARAMS_PATH.exists():
+    try:
+        _PARAMS = json.loads(_PARAMS_PATH.read_text())
+    except Exception:
+        _PARAMS = {}
+
+def _p(key, default):
+    v = _PARAMS.get(key, default)
+    return default if v is None else v
+
+PREFLOP_SUITED_BOOST = float(_p("preflop_suited_boost", 10.0))
+PREFLOP_CONN_BOOST = float(_p("preflop_conn_boost", 6.0))
+PREFLOP_GAP2_BOOST = float(_p("preflop_gap2_boost", 3.0))
+PREFLOP_HIGH_BOOST = float(_p("preflop_high_boost", 4.0))
+RAISE_DECAY_K = float(_p("raise_decay_k", 0.45))
+THREE_BET_DECAY_K = float(_p("three_bet_decay_k", 0.20))
 
 
 class PokerBot(Bot):
@@ -70,10 +85,15 @@ class PokerBot(Bot):
         self.tracker = PlayerTracker(bb=100)
         self.my_id: str | None = None
         self.hands_total = 100
+        # Tunable behavior knobs (from params.json, with defaults)
+        self.aggression = float(_p("aggression", 1.0))
+        self.risk_tolerance = float(_p("risk_tolerance", 1.0))
+        self.nn_enabled = bool(_p("nn_enabled", True))
+        self.nn_threshold = float(_p("nn_threshold", 0.0))
         # v7: neural network policy (optional) and data-collection hooks
-        self.nn = PolicyNet.load(Path(__file__).resolve().parent / "weights.npz")
+        self.nn = PolicyNet.load(Path(__file__).resolve().parent / "weights.npz") if self.nn_enabled else None
         self.record_samples = False
-        self.explore = 0.0
+        self.explore = float(_p("explore", 0.0))
         self.force_behavior_cls: int | None = None
         self.samples: list[dict] = []
         self._hand_records: list[dict] = []
@@ -123,7 +143,7 @@ class PokerBot(Bot):
         if not s.can_raise:
             return check() if s.can_check else call()
         eff_pot = s.pot + s.to_call
-        target = s.my_bet + s.to_call + eff_pot * frac
+        target = s.my_bet + s.to_call + eff_pot * frac * self.aggression
         if target >= s.my_bet + s.my_stack * jam_thresh:
             return raise_to(s.max_raise)
         return self._safe_raise(s, target)
@@ -402,7 +422,7 @@ class PokerBot(Bot):
                 else:
                     open_bb = 3.0
 
-            if ppct <= base_rfi:
+            if ppct <= base_rfi * self.risk_tolerance:
                 return self._safe_raise(s, open_bb * bb)
             return check() if s.can_check else fold()
 
@@ -422,7 +442,7 @@ class PokerBot(Bot):
                 elif pct <= 16.0:
                     iso_size += 1.0 * bb
 
-            if ppct <= iso_pct:
+            if ppct <= iso_pct * self.risk_tolerance:
                 return self._safe_raise(s, iso_size)
             if s.can_check:
                 return check()
@@ -496,7 +516,7 @@ class PokerBot(Bot):
             # Exponential decay of hand value as the raise grows
             call_pct = call_pct * math.exp(-RAISE_DECAY_K * max(0.0, raise_bb - 2.5))
 
-            if ppct <= call_pct and s.to_call <= max(5.5 * bb, 0.25 * s.pot + 2 * bb):
+            if ppct <= call_pct * self.risk_tolerance and s.to_call <= max(5.5 * bb, 0.25 * s.pot + 2 * bb):
                 return call()
             if hk in SPECULATIVE_CALL and s.to_call <= 4.0 * bb and s.my_stack >= s.to_call * 14:
                 return call()
@@ -532,7 +552,7 @@ class PokerBot(Bot):
             # decay with 3-bet size
             three_bet_bb = last_raise_amt / bb
             call_pct = call_pct * math.exp(-0.20 * max(0.0, three_bet_bb - 8.0))
-            if s.to_call <= 13 * bb and (ppct <= call_pct or (hk in ("77", "88", "99", "ATs", "KJs", "QJs", "JTs") and is_ip)):
+            if s.to_call <= 13 * bb and (ppct <= call_pct * self.risk_tolerance or (hk in ("77", "88", "99", "ATs", "KJs", "QJs", "JTs") and is_ip)):
                 return call()
             if s.to_call <= 8 * bb and ppct <= 22.0 and pot_odds <= 0.34:
                 return call()
@@ -649,11 +669,12 @@ class PokerBot(Bot):
             return 1 if facing else 0
         return 0
 
-    def _action_for_class(self, s: State, cls: int, facing: bool) -> dict:
+    def _action_for_class(self, s: State, cls: int, facing: bool, override: bool = False) -> dict:
         if cls == 1 and facing:
             return call()
         if cls == 2 and s.can_raise:
-            return self._bet_pot_frac(s, 0.85 if facing else 0.66)
+            frac = (0.50 if facing else 0.42) if override else (0.85 if facing else 0.66)
+            return self._bet_pot_frac(s, frac)
         if facing:
             return fold() if s.legal.get("fold", True) else call()
         return check()
@@ -692,7 +713,13 @@ class PokerBot(Bot):
             legal_cls = [i for i in range(3) if mask[i] > 0]
             behavior = legal_cls[self.rng.randrange(len(legal_cls))]
         elif self.nn is not None:
-            behavior, _ = self.nn.choose(x, mask)
+            behavior, probs = self.nn.choose(x, mask)
+            # v30: the rule is the baseline. The net may override it only when
+            # it is clearly more confident than the rule's action (threshold).
+            if behavior != teacher_cls:
+                margin = float(probs[behavior] - probs[teacher_cls])
+                if margin < self.nn_threshold:
+                    behavior = teacher_cls
         else:
             behavior = teacher_cls
         if self.record_samples and x is not None:
@@ -702,7 +729,7 @@ class PokerBot(Bot):
             })
         if behavior == teacher_cls:
             return teacher_action
-        return self._action_for_class(s, behavior, facing)
+        return self._action_for_class(s, behavior, facing, override=True)
 
     def _postflop_checked_to(
         self,
@@ -942,7 +969,7 @@ class PokerBot(Bot):
                 return self._safe_raise(s, target)
 
         # ---------- CALL vs FOLD ----------
-        margin = 0.09
+        margin = 0.09 / max(0.2, self.risk_tolerance)
         if st == "river":
             # Bayesian equity already reflects opponent's polarized range, so tighten only slightly
             margin = 0.07 if hu else 0.10
