@@ -707,6 +707,9 @@ class PokerBot(Bot):
 
         # ---------- MONSTER / NUT VALUE ----------
         if is_monster or eq >= 0.86:
+            # v23: pot control on turn with one-pair hands (no betting into a check)
+            if st == "turn" and cat <= 1 and not hinfo.get("is_two_pair") and not station_spot and eq < 0.92:
+                return check()
             if st == "river":
                 if station_spot:
                     # Calling stations pay off massive river overbets!
