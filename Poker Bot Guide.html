@@ -1,0 +1,1262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Poker Bot Field Guide</title>
+<style>
+  @page { size: A4; margin: 13mm 13mm 16mm 13mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Arial, Helvetica, sans-serif; font-size: 9.4pt; line-height: 1.42; color: #1b2430; margin: 0; }
+  h1 { font-size: 21pt; color: #0d3b3a; margin: 0 0 4mm 0; padding-bottom: 2mm; border-bottom: 2.5px solid #1f8a70; letter-spacing: -0.3px; }
+  h2 { font-size: 13pt; color: #0d3b3a; margin: 5mm 0 1.8mm 0; }
+  h3 { font-size: 10.4pt; color: #155956; margin: 3.6mm 0 1.2mm 0; }
+  p { margin: 0 0 2mm 0; }
+  ul, ol { margin: 0 0 2.2mm 0; padding-left: 5mm; }
+  li { margin-bottom: 0.9mm; }
+  .chapter { break-before: page; }
+  .cover { height: 262mm; background: linear-gradient(150deg, #07201f 0%, #0d3b3a 48%, #124b45 100%); color: #f4fbf8; border-radius: 5mm; padding: 18mm 15mm; position: relative; overflow: hidden; }
+  .cover .kicker { font-size: 9pt; letter-spacing: 2.5px; text-transform: uppercase; color: #8fe0c8; font-weight: 600; }
+  .cover h1 { color: #ffffff; border: none; font-size: 34pt; line-height: 1.08; margin: 8mm 0 4mm 0; padding: 0; letter-spacing: -1px; }
+  .cover .sub { font-size: 13pt; color: #cfeee4; margin-bottom: 10mm; max-width: 140mm; }
+  .cover .rule { width: 32mm; height: 3px; background: #f0b45a; margin: 6mm 0; }
+  .cover .meta { font-size: 9pt; color: #a9d6c9; line-height: 1.7; }
+  .cover .chips { position: absolute; right: 12mm; bottom: 12mm; width: 66mm; opacity: 0.95; }
+  .cover .tagline { position: absolute; left: 15mm; bottom: 20mm; font-size: 9.5pt; color: #d8efe7; max-width: 84mm; }
+  .toc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm 6mm; margin-top: 4mm; }
+  .toc-item { background: #f2f8f6; border-left: 3.5px solid #1f8a70; border-radius: 2mm; padding: 2.6mm 3.4mm; break-inside: avoid; }
+  .toc-item b { color: #0d3b3a; font-size: 9.8pt; }
+  .toc-item span { display: block; color: #53636b; font-size: 8.4pt; margin-top: 0.8mm; }
+  table { width: 100%; border-collapse: collapse; margin: 2mm 0 3.2mm 0; font-size: 8.25pt; line-height: 1.32; }
+  th { background: #0d3b3a; color: #ffffff; text-align: left; padding: 2.2mm 1.8mm; font-size: 8.1pt; font-weight: 600; }
+  td { padding: 1.8mm 1.8mm; border-bottom: 0.6px solid #d7e3df; vertical-align: top; }
+  tr:nth-child(even) td { background: #f5faf8; }
+  tr { break-inside: avoid; }
+  td code, p code, li code { font-family: Consolas, "Courier New", monospace; font-size: 7.9pt; background: #e8f1ee; padding: 0.2mm 1mm; border-radius: 1mm; color: #0d3b3a; }
+  .note, .warn, .tip, .key { border-radius: 2mm; padding: 2.6mm 3.4mm; margin: 2.6mm 0; font-size: 8.8pt; break-inside: avoid; }
+  .note { background: #eef5fb; border-left: 4px solid #3b7db0; }
+  .warn { background: #fdf3e7; border-left: 4px solid #e09432; }
+  .tip { background: #edf8f2; border-left: 4px solid #1f8a70; }
+  .key { background: #0d3b3a; color: #f2fbf8; border-left: 4px solid #f0b45a; }
+  .key b { color: #ffd28f; }
+  .formula { background: #f4f7f6; border: 0.7px solid #cfe0da; border-radius: 2mm; padding: 2.4mm 3.2mm; font-family: Consolas, "Courier New", monospace; font-size: 8.6pt; color: #103f3c; margin: 2mm 0; break-inside: avoid; white-space: pre-wrap; line-height: 1.55; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; }
+  .three { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 3mm; }
+  .card { background: #f6faf9; border: 0.7px solid #d3e2dd; border-radius: 2.5mm; padding: 3mm 3.6mm; break-inside: avoid; }
+  .card h3 { margin-top: 0; }
+  .figure { margin: 3mm 0; break-inside: avoid; text-align: center; }
+  .figure figcaption { font-size: 8pt; color: #5a6a72; margin-top: 1.2mm; font-style: italic; }
+  .svg-wrap { background: #f6faf9; border: 0.7px solid #d3e2dd; border-radius: 2.5mm; padding: 3mm; }
+  .pill { display: inline-block; background: #e3f2ec; color: #0d5b4a; border-radius: 10px; padding: 0.4mm 2.2mm; font-size: 7.6pt; font-weight: 600; margin-right: 1mm; }
+  .small { font-size: 8pt; color: #53636b; }
+  .tight p, .tight li { margin-bottom: 1.2mm; }
+  pre { font-family: Consolas, "Courier New", monospace; font-size: 7.7pt; line-height: 1.38; background: #102c2b; color: #dbf3ea; padding: 2.8mm 3.4mm; border-radius: 2mm; white-space: pre-wrap; margin: 2mm 0; break-inside: avoid; }
+  .kv { font-weight: 600; color: #0d3b3a; }
+</style>
+</head>
+<body>
+
+<!-- ============ COVER ============ -->
+<div class="cover">
+  <div class="kicker">College Poker Bot League &middot; Internal Field Guide</div>
+  <h1>Poker Bot<br>Field Guide</h1>
+  <div class="rule"></div>
+  <div class="sub">Poker math, player types, every variable in the bot, bluffing theory, hand-history notes, and how <b>mybot_v6</b> works and beats earlier versions.</div>
+  <div class="meta">
+    Covers: mybot v5 &amp; v6 &middot; tracker.py &middot; ranges.py &middot; eval_fast.py &middot; localplay.py &middot; sparring suite<br>
+    Format: 6-max No-Limit Hold'em, 50/100 blinds, 10,000 chips (100 BB)<br>
+    Prepared: December 2026
+  </div>
+  <div class="tagline">Read with the code open. Every number in this guide comes from the actual v6 files.</div>
+  <svg class="chips" viewBox="0 0 300 230" xmlns="http://www.w3.org/2000/svg">
+    <ellipse cx="150" cy="180" rx="135" ry="42" fill="#0a2d2b" stroke="#2f9c80" stroke-width="2"/>
+    <ellipse cx="150" cy="172" rx="135" ry="42" fill="#11443f" stroke="#3fb897" stroke-width="2"/>
+    <ellipse cx="150" cy="166" rx="98" ry="30" fill="#0d3b3a" stroke="#f0b45a" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <!-- cards -->
+    <g transform="rotate(-12 95 100)">
+      <rect x="55" y="48" width="64" height="88" rx="7" fill="#ffffff" stroke="#c9d6d2" stroke-width="1.5"/>
+      <text x="65" y="70" font-family="Arial" font-size="17" font-weight="bold" fill="#c0392b">A</text>
+      <text x="65" y="84" font-family="Arial" font-size="11" fill="#c0392b">&#9829;</text>
+    </g>
+    <g transform="rotate(9 170 95)">
+      <rect x="140" y="42" width="64" height="88" rx="7" fill="#ffffff" stroke="#c9d6d2" stroke-width="1.5"/>
+      <text x="150" y="64" font-family="Arial" font-size="17" font-weight="bold" fill="#1b2430">K</text>
+      <text x="150" y="78" font-family="Arial" font-size="11" fill="#1b2430">&#9824;</text>
+    </g>
+    <!-- chips -->
+    <ellipse cx="212" cy="138" rx="26" ry="10" fill="#1f8a70" stroke="#8fe0c8" stroke-width="1.5"/>
+    <ellipse cx="212" cy="131" rx="26" ry="10" fill="#25a184" stroke="#8fe0c8" stroke-width="1.5"/>
+    <ellipse cx="212" cy="124" rx="26" ry="10" fill="#2bb592" stroke="#8fe0c8" stroke-width="1.5"/>
+    <ellipse cx="212" cy="117" rx="26" ry="10" fill="#3ecfaa" stroke="#0d3b3a" stroke-width="1.5"/>
+    <ellipse cx="78" cy="146" rx="24" ry="9" fill="#b8792a" stroke="#ffd28f" stroke-width="1.5"/>
+    <ellipse cx="78" cy="139" rx="24" ry="9" fill="#d3943e" stroke="#ffd28f" stroke-width="1.5"/>
+    <ellipse cx="78" cy="132" rx="24" ry="9" fill="#f0b45a" stroke="#5c3a0e" stroke-width="1.5"/>
+    <!-- data lines -->
+    <polyline points="120,140 140,162 165,150 190,166 220,152" fill="none" stroke="#8fe0c8" stroke-width="1.4" stroke-dasharray="3 3" opacity="0.8"/>
+    <circle cx="120" cy="140" r="3" fill="#ffd28f"/>
+    <circle cx="165" cy="150" r="3" fill="#ffd28f"/>
+    <circle cx="220" cy="152" r="3" fill="#ffd28f"/>
+  </svg>
+</div>
+
+<!-- ============ TOC ============ -->
+<div class="chapter" style="break-before: always;">
+  <h1>Contents &amp; How to Read This Guide</h1>
+  <p>This guide is a reference, not a story. Read Chapter 1 and 2 once from top to bottom. After that, jump to the chapter you need. Every function and variable name matches the code in <code>mybot_v6/</code>.</p>
+  <div class="key">
+    <b>Three rules for every number in the bot:</b> (1) A threshold near 0.5 is a coin-flip decision. (2) A bigger margin makes the bot tighter. A smaller margin makes the bot looser. (3) Every change needs a long test. One table of 300 deals is only 1,800 hands. That is still noisy.
+  </div>
+  <div class="toc-grid">
+    <div class="toc-item"><b>1. Poker Basics &amp; The Table</b><span>Hand ranks, 6-max seats, positions, blinds, action order, how scoring works.</span></div>
+    <div class="toc-item"><b>2. Bot Architecture &amp; Message Flow</b><span>The five Python files, what talks to the engine, and the decision pipeline.</span></div>
+    <div class="toc-item"><b>3. Every Variable, With Full Names</b><span>Tracker counters, smoothed rates, type labels, ranges, bet sizes, margins, board and hand flags.</span></div>
+    <div class="toc-item"><b>4. The Math Models</b><span>Equity, Monte Carlo, pot odds, expected value, Bayesian river ranges, shrinkage, variance.</span></div>
+    <div class="toc-item"><b>5. Player Types</b><span>Nit, TAG, LAG, fish, whale, shark, calling station, maniac, random. How the bot labels and exploits each one.</span></div>
+    <div class="toc-item"><b>6. Bluffing Mathematics</b><span>Fold equity, alpha, minimum defense, value-to-bluff ratios, semi-bluffs, blockers, and the bot's actual bluff rules.</span></div>
+    <div class="toc-item"><b>7. Hand History, Notes &amp; Logging</b><span>What the engine sends, how to read a JSONL log, how to write stderr notes safely, and a note template.</span></div>
+    <div class="toc-item"><b>8. Versions v1 to v6</b><span>The evolution, the three bugs Antigravity found, exact v6 changes, and test results proving v6 is better.</span></div>
+    <div class="toc-item"><b>9. The Sparring Suite &amp; Testing</b><span>House bots vs sparring bots, the six sparring profiles, how to run the suite, and how to read scores.</span></div>
+    <div class="toc-item"><b>10. Extra Things to Know</b><span>GTO vs exploitative play, SPR, blockers, tuning cheat-sheet, glossary, open weaknesses, upload checklist.</span></div>
+  </div>
+  <h2>The one-paragraph summary</h2>
+  <p>The bot watches every hand, counts what each opponent does (<b>tracker.py</b>), guesses each opponent's card range from preflop actions (<b>ranges.py</b>), scores the board and its own hand (<b>eval_fast.py</b>), computes its chance to win by simulation or exact river math, compares that chance to the price the pot offers, and then picks fold, check, call, or raise (<b>bot.py</b>). <b>pokerbot.py</b> is only the messenger between the league engine and the bot brain. v6 fixes three logic bugs found while tracing a real hand, makes player labels mutually exclusive, and removes a fixed random seed.</p>
+</div>
+
+<!-- ============ CHAPTER 1 ============ -->
+<div class="chapter">
+  <h1>1. Poker Basics &amp; The Table</h1>
+  <p>No-Limit Hold'em gives each player two private cards (<b>hole cards</b>) and five shared cards (<b>community cards</b>, also called <b>the board</b>). You make the best five-card hand from any seven cards. This chapter fixes the words and positions used everywhere else.</p>
+
+  <h2>1.1 Hand rankings, strongest to weakest</h2>
+  <table>
+    <tr><th>Category number in code</th><th>Name</th><th>Plain meaning</th><th>Example</th></tr>
+    <tr><td><code>8</code></td><td>Straight flush</td><td>Five in a row, all same suit.</td><td>5&#9827; 6&#9827; 7&#9827; 8&#9827; 9&#9827;</td></tr>
+    <tr><td><code>7</code></td><td>Four of a kind (quads)</td><td>All four cards of one rank.</td><td>Q&#9824; Q&#9829; Q&#9830; Q&#9827; 4&#9824;</td></tr>
+    <tr><td><code>6</code></td><td>Full house</td><td>Three of one rank plus a pair.</td><td>K&#9824; K&#9829; K&#9830; 7&#9827; 7&#9829;</td></tr>
+    <tr><td><code>5</code></td><td>Flush</td><td>Five cards of the same suit, not in order.</td><td>A&#9829; J&#9829; 9&#9829; 6&#9829; 2&#9829;</td></tr>
+    <tr><td><code>4</code></td><td>Straight</td><td>Five in a row. Ace can be high or low (A-2-3-4-5 is the "wheel").</td><td>6&#9824; 7&#9829; 8&#9830; 9&#9827; T&#9824;</td></tr>
+    <tr><td><code>3</code></td><td>Three of a kind (trips / set)</td><td>Three of one rank. "Set" = you hold a pocket pair and one more hits the board. "Trips" = one card in your hand plus a pair on the board.</td><td>9&#9824; 9&#9829; 9&#9830; K&#9827; 4&#9829;</td></tr>
+    <tr><td><code>2</code></td><td>Two pair</td><td>Two different pairs.</td><td>A&#9824; A&#9829; 8&#9830; 8&#9827; K&#9829;</td></tr>
+    <tr><td><code>1</code></td><td>One pair</td><td>One pair plus three kickers. A <b>kicker</b> is the side card that breaks ties.</td><td>J&#9824; J&#9829; A&#9830; 7&#9827; 4&#9829;</td></tr>
+    <tr><td><code>0</code></td><td>High card</td><td>No pair, no draw made. Compare highest card first.</td><td>A&#9824; K&#9829; 9&#9830; 6&#9827; 3&#9829;</td></tr>
+  </table>
+  <p>The evaluator in <code>eval_fast.py</code> stores a hand as one integer: category in the top bits, tie-breaker ranks in the lower bits. Bigger integer = stronger hand. That makes comparisons fast and simple.</p>
+
+  <h2>1.2 The 6-max table, seats, and positions</h2>
+  <table>
+    <tr><th>Seat</th><th>Short name</th><th>Long form</th><th>Why position matters</th></tr>
+    <tr><td><code>0</code></td><td>SB</td><td>Small Blind</td><td>Posts 50 chips before cards. Acts first after the flop. Wide open range because it already paid half a bet.</td></tr>
+    <tr><td><code>1</code></td><td>BB</td><td>Big Blind</td><td>Posts 100 chips. Acts last before the flop, first after the flop. Gets a free check when nobody raises.</td></tr>
+    <tr><td><code>2</code></td><td>UTG</td><td>Under The Gun</td><td>First to act before the flop. Worst position. Plays the tightest range.</td></tr>
+    <tr><td><code>3</code></td><td>HJ</td><td>Hijack</td><td>Second early seat. Still acts before most players.</td></tr>
+    <tr><td><code>4</code></td><td>CO</td><td>Cutoff</td><td>Second-last seat before the button. Good stealing position.</td></tr>
+    <tr><td><code>5</code></td><td>BTN</td><td>Button (Dealer)</td><td>Acts last after the flop. Best position. Plays the widest range.</td></tr>
+  </table>
+  <div class="figure">
+    <div class="svg-wrap">
+      <svg viewBox="0 0 720 270" xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:186mm;">
+        <ellipse cx="360" cy="140" rx="205" ry="88" fill="#0f4a43" stroke="#1f8a70" stroke-width="3"/>
+        <ellipse cx="360" cy="140" rx="150" ry="58" fill="#0b3a35" stroke="#2f9c80" stroke-width="1.2" stroke-dasharray="5 4"/>
+        <text x="360" y="136" text-anchor="middle" font-family="Segoe UI, Arial" font-size="12" font-weight="bold" fill="#b9ebe0">6-MAX TABLE</text>
+        <text x="360" y="154" text-anchor="middle" font-family="Segoe UI, Arial" font-size="9.5" fill="#8fd3c4">Blinds 50/100 &middot; Stack 10,000 (100 BB)</text>
+        <!-- seats -->
+        <g font-family="Segoe UI, Arial" font-size="10.5" font-weight="bold" text-anchor="middle">
+          <rect x="24" y="168" width="112" height="46" rx="8" fill="#ffffff" stroke="#3b7db0" stroke-width="2"/>
+          <text x="80" y="187" fill="#1a4f78">Seat 0 &middot; SB</text>
+          <text x="80" y="202" font-size="8.5" font-weight="normal" fill="#53636b">Small Blind</text>
+          <rect x="24" y="66" width="112" height="46" rx="8" fill="#ffffff" stroke="#3b7db0" stroke-width="2"/>
+          <text x="80" y="85" fill="#1a4f78">Seat 1 &middot; BB</text>
+          <text x="80" y="100" font-size="8.5" font-weight="normal" fill="#53636b">Big Blind</text>
+          <rect x="182" y="14" width="112" height="44" rx="8" fill="#ffffff" stroke="#e09432" stroke-width="2"/>
+          <text x="238" y="33" fill="#8a4d0c">Seat 2 &middot; UTG</text>
+          <text x="238" y="48" font-size="8.5" font-weight="normal" fill="#53636b">Under The Gun</text>
+          <rect x="304" y="4" width="112" height="40" rx="8" fill="#ffffff" stroke="#e09432" stroke-width="2"/>
+          <text x="360" y="22" fill="#8a4d0c">Seat 3 &middot; HJ</text>
+          <text x="360" y="36" font-size="8.5" font-weight="normal" fill="#53636b">Hijack</text>
+          <rect x="426" y="14" width="112" height="44" rx="8" fill="#ffffff" stroke="#1f8a70" stroke-width="2"/>
+          <text x="482" y="33" fill="#0d5b4a">Seat 4 &middot; CO</text>
+          <text x="482" y="48" font-size="8.5" font-weight="normal" fill="#53636b">Cutoff</text>
+          <rect x="584" y="66" width="112" height="46" rx="8" fill="#ffffff" stroke="#1f8a70" stroke-width="2"/>
+          <text x="640" y="85" fill="#0d5b4a">Seat 5 &middot; BTN</text>
+          <text x="640" y="100" font-size="8.5" font-weight="normal" fill="#53636b">Button / Dealer</text>
+        </g>
+        <!-- arrows -->
+        <g stroke="#f0b45a" stroke-width="2" fill="none" marker-end="url(#ah)">
+          <path d="M238 70 L238 58"/>
+          <path d="M292 44 L306 44"/>
+          <path d="M416 34 L428 34"/>
+          <path d="M470 60 L520 64"/>
+          <path d="M584 100 C 540 150, 500 160, 440 172"/>
+          <path d="M420 200 C 380 222, 220 220, 140 196"/>
+        </g>
+        <defs><marker id="ah" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="#f0b45a"/></marker></defs>
+        <text x="360" y="266" text-anchor="middle" font-family="Segoe UI, Arial" font-size="9" fill="#f0b45a">Gold arrows: preflop action order 2 &rarr; 3 &rarr; 4 &rarr; 5 &rarr; 0 &rarr; 1. After the flop, order is 0 &rarr; 1 &rarr; 2 &rarr; 3 &rarr; 4 &rarr; 5 (last two seats act last).</text>
+      </svg>
+    </div>
+    <figcaption>Figure 1.1 &mdash; Seat numbers, positions, and action order. The bot uses these exact seat IDs in <code>POSTFLOP_ORDER</code> and <code>ranges.py</code>.</figcaption>
+  </div>
+
+  <h2>1.3 Streets and the four actions</h2>
+  <table>
+    <tr><th>Street</th><th>Board cards visible</th><th>What happens</th></tr>
+    <tr><td><b>Preflop</b></td><td>0</td><td>Only hole cards exist. Blinds posted. First betting round.</td></tr>
+    <tr><td><b>Flop</b></td><td>3</td><td>Three community cards appear. Second betting round.</td></tr>
+    <tr><td><b>Turn</b></td><td>4</td><td>One more card. Third betting round.</td></tr>
+    <tr><td><b>River</b></td><td>5</td><td>Last card. Final betting round, then showdown if two or more players remain.</td></tr>
+  </table>
+  <p>Every decision is one of four actions: <b>fold</b> (give up the hand), <b>check</b> (pass when there is no bet to call), <b>call</b> (pay the current bet), or <b>raise</b> (also called a <b>bet</b> when no one has bet yet). There is no cap on raises; the stack caps everything. Losing all chips in a hand is an <b>all-in</b>.</p>
+
+  <h2>1.4 Money, blinds, and how the bot is scored</h2>
+  <table>
+    <tr><th>Term</th><th>Full form / meaning</th><th>Value in this league</th></tr>
+    <tr><td><b>BB</b></td><td>Big Blind, the unit of betting</td><td>100 chips</td></tr>
+    <tr><td><b>SB</b></td><td>Small Blind, half a BB</td><td>50 chips</td></tr>
+    <tr><td><b>Stack</b></td><td>Chips in front of each player; reset every hand</td><td>10,000 chips = 100 BB</td></tr>
+    <tr><td><b>SPR</b></td><td>Stack-to-Pot Ratio = your stack divided by the pot</td><td>Computed each decision; low SPR means commitment decisions</td></tr>
+    <tr><td><b>mbb/hand</b></td><td>Milli-big-blinds per hand = chips won / hands / 100 &times; 1000</td><td>+1000 mbb/hand = +1 BB = +100 chips per hand</td></tr>
+    <tr><td><b>Deal</b></td><td>One shuffled deck. Each deal is replayed in 6 seat rotations</td><td>Local 100 deals = 600 hands</td></tr>
+    <tr><td><b>Session</b></td><td>One bot process playing a block of hands</td><td>League session = 100 hands (localplay default deals&times;6)</td></tr>
+    <tr><td><b>Time bank</b></td><td>Total thinking time budget</td><td>10,000 ms for a session in localplay; 1 s hard timeout per decision there</td></tr>
+  </table>
+  <div class="note"><b>Seat rotation matters.</b> A deal is played six times with each player in each seat. This removes most of the luck of getting the button or the blinds. Your score is the average over all seats and hands.</div>
+</div>
+
+<!-- ============ CHAPTER 2 ============ -->
+<div class="chapter">
+  <h1>2. Bot Architecture &amp; Message Flow</h1>
+  <p>The bot has five Python files in <code>mybot_v6/</code>. Only <code>bot.py</code> and <code>pokerbot.py</code> run the program. The other three are libraries: hand math, starting ranges, and opponent stats.</p>
+
+  <h2>2.1 The five files</h2>
+  <table>
+    <tr><th>File</th><th>Role</th><th>Key contents</th></tr>
+    <tr><td><code>pokerbot.py</code></td><td>The messenger and the safety net</td><td><code>run()</code>, <code>Bot</code>, <code>State</code>, action helpers <code>fold/check/call/raise_to/all_in</code>. Reads JSON from stdin, writes JSON to stdout. Catches every exception in <code>act()</code> and falls back to check or fold.</td></tr>
+    <tr><td><code>bot.py</code></td><td>The brain / decision maker</td><td><code>PokerBot</code> class: <code>on_start</code>, <code>act</code>, <code>_act_preflop</code>, <code>_act_postflop</code>, <code>_postflop_checked_to</code>, <code>_postflop_facing_bet</code>, plus helpers <code>_parse_history</code>, <code>_narrow_postflop_range</code>, <code>_table_profile</code>, <code>_sim_budget</code>.</td></tr>
+    <tr><td><code>ranges.py</code></td><td>Starting hand knowledge</td><td><code>HAND_ORDER_169</code> (169 starting hand types ranked), <code>RFI_PCT</code> (open ranges by seat), 3-bet / 4-bet hand sets, <code>estimate_preflop_range()</code>, combo counting (1,326 total starting combos).</td></tr>
+    <tr><td><code>tracker.py</code></td><td>Opponent memory</td><td><code>OppStats</code> counters and smoothed rates, type classifiers <code>is_station</code>, <code>is_nit</code>, <code>is_tag</code>, <code>is_maniac</code>, <code>is_random_like</code>; <code>PlayerTracker.update_hand()</code> reads every finished hand.</td></tr>
+    <tr><td><code>eval_fast.py</code></td><td>Card math engine</td><td>Hand evaluator, <code>analyze_board()</code>, <code>analyze_hand()</code>, <code>range_equity_mc()</code> (Monte Carlo equity), <code>river_weighted_equity()</code> (exact river equity with Bayesian weights).</td></tr>
+  </table>
+
+  <h2>2.2 How the engine talks to the bot</h2>
+  <p>One JSON message per line. The engine sends; the bot replies with the same <code>id</code>. <b>stdout is only for protocol answers.</b> Any debug or note text must go to <b>stderr</b>.</p>
+  <div class="figure">
+    <div class="svg-wrap">
+      <svg viewBox="0 0 720 220" xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:186mm;">
+        <defs><marker id="ar" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="#1f8a70"/></marker></defs>
+        <g font-family="Segoe UI, Arial" font-size="9.5">
+          <rect x="8" y="70" width="120" height="62" rx="8" fill="#0d3b3a"/>
+          <text x="68" y="95" text-anchor="middle" fill="#ffffff" font-weight="bold" font-size="10.5">League Engine</text>
+          <text x="68" y="112" text-anchor="middle" fill="#a9d6c9" font-size="8.2">or localplay.py</text>
+          <rect x="176" y="62" width="132" height="78" rx="8" fill="#eef5fb" stroke="#3b7db0" stroke-width="1.5"/>
+          <text x="242" y="84" text-anchor="middle" fill="#1a4f78" font-weight="bold">pokerbot.run()</text>
+          <text x="242" y="99" text-anchor="middle" fill="#40505c" font-size="8.3">reads one JSON line</text>
+          <text x="242" y="112" text-anchor="middle" fill="#40505c" font-size="8.3">calls bot method</text>
+          <text x="242" y="125" text-anchor="middle" fill="#40505c" font-size="8.3">writes reply + id</text>
+          <rect x="356" y="8" width="150" height="40" rx="7" fill="#edf8f2" stroke="#1f8a70" stroke-width="1.2"/>
+          <text x="431" y="26" text-anchor="middle" fill="#0d5b4a" font-weight="bold" font-size="9">start &rarr; on_start()</text>
+          <text x="431" y="40" text-anchor="middle" fill="#40505c" font-size="7.8">save blinds, seats, tracker reset</text>
+          <rect x="356" y="58" width="150" height="40" rx="7" fill="#edf8f2" stroke="#1f8a70" stroke-width="1.2"/>
+          <text x="431" y="76" text-anchor="middle" fill="#0d5b4a" font-weight="bold" font-size="9">hand_end &rarr; tracker.update</text>
+          <text x="431" y="90" text-anchor="middle" fill="#40505c" font-size="7.8">count VPIP, PFR, folds, etc.</text>
+          <rect x="356" y="108" width="150" height="46" rx="7" fill="#fdf3e7" stroke="#e09432" stroke-width="1.5"/>
+          <text x="431" y="126" text-anchor="middle" fill="#8a4d0c" font-weight="bold" font-size="9">act &rarr; bot.act(state)</text>
+          <text x="431" y="141" text-anchor="middle" fill="#40505c" font-size="7.8">returns one action dict</text>
+          <rect x="552" y="70" width="160" height="62" rx="8" fill="#0d3b3a"/>
+          <text x="632" y="92" text-anchor="middle" fill="#ffffff" font-weight="bold" font-size="10">Action JSON back</text>
+          <text x="632" y="108" text-anchor="middle" fill="#a9d6c9" font-size="8">{"action":"raise",</text>
+          <text x="632" y="121" text-anchor="middle" fill="#a9d6c9" font-size="8">"amount":275,"id":7}</text>
+        </g>
+        <g stroke="#1f8a70" stroke-width="2" fill="none" marker-end="url(#ar)">
+          <path d="M128 96 L172 96"/>
+          <path d="M242 62 C 250 38, 300 28, 352 28"/>
+          <path d="M300 102 C 320 94, 330 82, 352 78"/>
+          <path d="M242 112 C 270 128, 310 131, 352 131"/>
+          <path d="M510 131 L548 110"/>
+        </g>
+        <text x="140" y="88" font-family="Segoe UI, Arial" font-size="7.6" fill="#53636b">stdin</text>
+        <text x="520" y="140" font-family="Segoe UI, Arial" font-size="7.6" fill="#53636b">stdout</text>
+      </svg>
+    </div>
+    <figcaption>Figure 2.1 &mdash; The protocol loop. The four message types are <code>start</code>, <code>hand_start</code>, <code>act</code>, <code>hand_end</code>, and <code>end</code>. Only <code>act</code> needs an answer.</figcaption>
+  </div>
+
+  <h2>2.3 What is inside an <code>act</code> message (State)</h2>
+  <table>
+    <tr><th>Field in <code>state</code></th><th>Meaning</th><th>How the bot uses it</th></tr>
+    <tr><td><code>hand</code></td><td>Hand number in the session</td><td><code>_sim_budget()</code> estimates hands left from it</td></tr>
+    <tr><td><code>street</code></td><td>"preflop", "flop", "turn", "river"</td><td>Picks preflop or postflop path; picks river exact equity</td></tr>
+    <tr><td><code>seat</code></td><td>0..5, this bot's seat</td><td>Position, action order, pot share</td></tr>
+    <tr><td><code>hole_cards</code></td><td>Two strings like "Ac", "4c"</td><td>Hand key, percentile, analysis</td></tr>
+    <tr><td><code>board</code></td><td>0 to 5 strings, visible community cards</td><td>Board texture and hand analysis</td></tr>
+    <tr><td><code>pot</code></td><td>Total chips already in the pot, including current street bets</td><td>Pot odds, bet sizing, effective pot</td></tr>
+    <tr><td><code>stacks</code></td><td>Remaining chips per seat</td><td><code>my_stack</code>, SPR, max raise</td></tr>
+    <tr><td><code>bets</code></td><td>Chips each seat put in on this street</td><td>Raise targets, current street bets</td></tr>
+    <tr><td><code>folded</code></td><td>Per seat: true if folded</td><td><code>_active_opponents()</code>, multiway count</td></tr>
+    <tr><td><code>to_call</code></td><td>Chips needed to call the current bet</td><td>Pot odds, facing-bet path</td></tr>
+    <tr><td><code>legal</code></td><td><code>fold</code>/<code>check</code>/<code>call</code> booleans and <code>raise:{min,max}</code></td><td><code>State.can_raise</code>, <code>min_raise</code>, <code>max_raise</code></td></tr>
+    <tr><td><code>history</code></td><td>List of actions this hand: seat, street, action, amount</td><td><code>_parse_history()</code>, preflop raise counting, tracker</td></tr>
+    <tr><td><code>players</code></td><td>Seat ID strings p0..p5</td><td>Tracker lookup by player ID</td></tr>
+    <tr><td><code>time_bank_ms</code></td><td>Time budget left</td><td><code>_sim_budget()</code> throttles simulations</td></tr>
+  </table>
+
+  <h2>2.4 The decision pipeline inside <code>act()</code></h2>
+  <div class="figure">
+    <div class="svg-wrap">
+      <svg viewBox="0 0 720 330" xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:186mm;">
+        <defs><marker id="ar2" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="#1f8a70"/></marker></defs>
+        <g font-family="Segoe UI, Arial" font-size="8.8">
+          <rect x="255" y="6" width="210" height="34" rx="7" fill="#0d3b3a"/>
+          <text x="360" y="27" text-anchor="middle" fill="#ffffff" font-weight="bold" font-size="10">act(state): read the situation</text>
+          <rect x="22" y="62" width="150" height="42" rx="6" fill="#eef5fb" stroke="#3b7db0" stroke-width="1.2"/>
+          <text x="97" y="80" text-anchor="middle" fill="#1a4f78" font-weight="bold">street == preflop?</text>
+          <text x="97" y="94" text-anchor="middle" fill="#40505c" font-size="7.8">yes: _act_preflop()</text>
+          <rect x="196" y="62" width="160" height="42" rx="6" fill="#fdf3e7" stroke="#e09432" stroke-width="1.2"/>
+          <text x="276" y="80" text-anchor="middle" fill="#8a4d0c" font-weight="bold">_parse_history()</text>
+          <text x="276" y="94" text-anchor="middle" fill="#40505c" font-size="7.8">pot, raises, calls, bet size</text>
+          <rect x="380" y="62" width="150" height="42" rx="6" fill="#fdf3e7" stroke="#e09432" stroke-width="1.2"/>
+          <text x="455" y="80" text-anchor="middle" fill="#8a4d0c" font-weight="bold">analyze_board()</text>
+          <text x="455" y="94" text-anchor="middle" fill="#40505c" font-size="7.8">wetness, suits, pairs</text>
+          <rect x="554" y="62" width="150" height="42" rx="6" fill="#fdf3e7" stroke="#e09432" stroke-width="1.2"/>
+          <text x="629" y="80" text-anchor="middle" fill="#8a4d0c" font-weight="bold">analyze_hand()</text>
+          <text x="629" y="94" text-anchor="middle" fill="#40505c" font-size="7.8">made hand + draws</text>
+          <rect x="120" y="130" width="230" height="44" rx="6" fill="#edf8f2" stroke="#1f8a70" stroke-width="1.2"/>
+          <text x="235" y="149" text-anchor="middle" fill="#0d5b4a" font-weight="bold">Opponent ranges</text>
+          <text x="235" y="164" text-anchor="middle" fill="#40505c" font-size="7.8">estimate_preflop_range &rarr; _narrow_postflop_range</text>
+          <rect x="372" y="130" width="240" height="44" rx="6" fill="#edf8f2" stroke="#1f8a70" stroke-width="1.2"/>
+          <text x="492" y="149" text-anchor="middle" fill="#0d5b4a" font-weight="bold">Equity calculation</text>
+          <text x="492" y="164" text-anchor="middle" fill="#40505c" font-size="7.8">range_equity_mc() or river_weighted_equity()</text>
+          <rect x="185" y="202" width="150" height="42" rx="6" fill="#eef5fb" stroke="#3b7db0" stroke-width="1.2"/>
+          <text x="260" y="220" text-anchor="middle" fill="#1a4f78" font-weight="bold">to_call &gt; 0?</text>
+          <text x="260" y="234" text-anchor="middle" fill="#40505c" font-size="7.8">facing a bet?</text>
+          <rect x="44" y="268" width="230" height="46" rx="6" fill="#f0fbf7" stroke="#1f8a70" stroke-width="1.5"/>
+          <text x="159" y="287" text-anchor="middle" fill="#0d5b4a" font-weight="bold">_postflop_checked_to()</text>
+          <text x="159" y="302" text-anchor="middle" fill="#40505c" font-size="7.8">value bet, c-bet, semi-bluff, check</text>
+          <rect x="302" y="268" width="250" height="46" rx="6" fill="#fff7ec" stroke="#e09432" stroke-width="1.5"/>
+          <text x="427" y="287" text-anchor="middle" fill="#8a4d0c" font-weight="bold">_postflop_facing_bet()</text>
+          <text x="427" y="302" text-anchor="middle" fill="#40505c" font-size="7.8">raise for value, call by pot odds, or fold</text>
+          <text x="660" y="222" text-anchor="middle" fill="#0d5b4a" font-size="8" font-weight="bold">Return dict</text>
+          <text x="660" y="238" text-anchor="middle" fill="#40505c" font-size="7.8">{"action": ...}</text>
+        </g>
+        <g stroke="#1f8a70" stroke-width="1.8" fill="none" marker-end="url(#ar2)">
+          <path d="M360 40 L360 52"/>
+          <path d="M330 52 L97 52 L97 60"/>
+          <path d="M97 104 L97 160 L118 160"/>
+          <path d="M330 52 L276 52 L276 60"/>
+          <path d="M360 52 L455 52 L455 60"/>
+          <path d="M510 52 L629 52 L629 60"/>
+          <path d="M350 152 L372 152"/>
+          <path d="M492 174 L492 190 L300 190 L300 200"/>
+          <path d="M260 244 L159 260"/>
+          <path d="M290 244 L427 260"/>
+        </g>
+        <text x="54" y="190" font-family="Segoe UI, Arial" font-size="7.5" fill="#8a4d0c">preflop returns here</text>
+      </svg>
+    </div>
+    <figcaption>Figure 2.2 &mdash; The postflop pipeline. Preflop skips board/hand analysis and uses a rule table instead (Chapter 3).</figcaption>
+  </div>
+  <div class="key"><b>Why order matters:</b> the bot always builds the picture BEFORE it looks at the price. It computes the range, the equity, and the hand strength first. Then it checks the pot odds and margins. That way, a "strong" hand is judged against the opponent's likely range, not against a fixed feeling.</div>
+</div>
+<!-- ============ CHAPTER 3 ============ -->
+<div class="chapter">
+  <h1>3. Every Variable, With Full Names</h1>
+  <p>This chapter is the lookup table. Each row gives the variable name as it appears in the code, its full name, what it counts or controls, and what happens when you make it bigger or smaller. "Higher" and "lower" always refer to the number in the code.</p>
+
+  <h2>3.1 Raw counters in <code>tracker.py</code> (class <code>OppStats</code>)</h2>
+  <p>Counters are plain integers. They are updated once per hand inside <code>PlayerTracker.update_hand()</code>, which reads the finished hand's history, shown cards, and payoffs.</p>
+  <table>
+    <tr><th>Variable</th><th>Full name / meaning</th><th>What it counts</th><th>Use / caution</th></tr>
+    <tr><td><code>hands</code></td><td>Hands observed</td><td>Every finished hand this opponent played</td><td>Minimum sample check for type labels (needs 8 to 12)</td></tr>
+    <tr><td><code>vpip</code></td><td>Voluntarily Put money In Pot</td><td>Hands where the opponent called or raised preflop (a blind post or check does not count)</td><td>Main loose/tight signal. Higher = looser</td></tr>
+    <tr><td><code>pfr</code></td><td>PreFlop Raise</td><td>Hands where the opponent raised preflop (counted once per hand)</td><td>Main aggression signal preflop</td></tr>
+    <tr><td><code>limp</code></td><td>Limp</td><td>Called the big blind before any raise</td><td>Counted but not used in v6 rules</td></tr>
+    <tr><td><code>three_bet_opps</code></td><td>3-bet opportunities</td><td>Times the opponent faced exactly one raise and could re-raise</td><td>Denominator of 3-bet rate</td></tr>
+    <tr><td><code>three_bet</code></td><td>3-bet</td><td>Times the opponent re-raised a single raise</td><td>Higher = more aggressive preflop</td></tr>
+    <tr><td><code>fold_to_open_opps</code> / <code>fold_to_open</code></td><td>Fold to open raise</td><td>Times facing the first raise, and times folding</td><td>Stored; not used in v6 type labels</td></tr>
+    <tr><td><code>fold_to_3bet_opps</code> / <code>fold_to_3bet</code></td><td>Fold to 3-bet</td><td>Times the original raiser faced a re-raise, and times folding</td><td>Drives bluff 3-bet frequency: above 0.55 uses 0.36, else 0.16</td></tr>
+    <tr><td><code>cbet_opps</code> / <code>cbet</code></td><td>Continuation bet (c-bet)</td><td>Flop bets by the preflop raiser, and how many happened</td><td>Used in <code>cbet_r</code>; not currently in a type classifier</td></tr>
+    <tr><td><code>fold_to_cbet_opps</code> / <code>fold_to_cbet</code></td><td>Fold to continuation bet</td><td>Flop folds when facing the preflop raiser's first bet</td><td>Strong read on flop weakness. Used in station/nit labels</td></tr>
+    <tr><td><code>post_bet_raise</code></td><td>Postflop bet or raise</td><td>Every postflop raise action (a bet is logged as a raise by the protocol)</td><td>Numerator of Aggression Factor</td></tr>
+    <tr><td><code>post_call</code></td><td>Postflop call</td><td>Every postflop call</td><td>Denominator of Aggression Factor</td></tr>
+    <tr><td><code>post_fold</code></td><td>Postflop fold</td><td>Every postflop fold</td><td>Used in fold_post_r</td></tr>
+    <tr><td><code>saw_flop</code></td><td>Saw the flop</td><td>Hands where opponent did not fold preflop</td><td>Denominator of WTSD</td></tr>
+    <tr><td><code>wtsd</code></td><td>Went To ShowDown</td><td>Hands where opponent reached showdown and showed cards</td><td>Higher = calls down more</td></tr>
+    <tr><td><code>wsd_opps</code> / <code>wsd_wins</code></td><td>Won at ShowDown</td><td>Showdown count and wins</td><td>Stored; not used in v6 rules</td></tr>
+    <tr><td><code>river_bets</code></td><td>River bets</td><td>Number of river bet/raise actions</td><td>Stored; not in v6 formulas</td></tr>
+    <tr><td><code>river_showdowns</code></td><td>River showdowns by a river bettor</td><td>Times opponent bet the river and showed cards</td><td>Denominator of river bluff rate</td></tr>
+    <tr><td><code>river_weak_bets</code></td><td>Weak river bets shown down</td><td>River bets that showed high card or a hand equal to the board</td><td>Numerator of river bluff rate</td></tr>
+    <tr><td><code>big_bet_calls</code>, <code>big_bet_folds</code>, <code>total_bet_frac</code>, <code>bet_frac_count</code></td><td>Big-bet response and bet-size averages</td><td>Declared and initialised, not updated in the current code</td><td>Placeholders for future bet-size tracking</td></tr>
+    <tr><td><code>fold_to_steal_opps</code> / <code>fold_to_steal</code></td><td>Fold to a steal (late-position open)</td><td>Blind folds when the first raiser was SB/CO/BTN</td><td>Used in <code>fold_to_steal_r</code>, not in v6 classifiers yet</td></tr>
+  </table>
+
+  <h2>3.2 Smoothed rates in <code>tracker.py</code></h2>
+  <p>Raw counts start at 0 and are noisy early. Each rate blends the observed count with a "prior" (a starting guess) using this formula:</p>
+  <div class="formula">smoothed rate = (count + prior_mean &times; prior_weight) / (opportunities + prior_weight)</div>
+  <p><b>prior_mean</b> is the guess for an average player. <b>prior_weight</b> is how many hands of evidence that guess is worth. If <b>prior_weight</b> is bigger, the rate changes more slowly. If it is smaller, the bot reacts faster but can be fooled by a short lucky streak.</p>
+  <table>
+    <tr><th>Property</th><th>Full name</th><th>Formula / prior</th><th>What higher means</th><th>What lower means</th></tr>
+    <tr><td><code>vpip_r</code></td><td>VPIP rate</td><td>(vpip + 0.28&times;10)/(hands + 10)</td><td>Looser player</td><td>Tighter player</td></tr>
+    <tr><td><code>pfr_r</code></td><td>PFR rate</td><td>(pfr + 0.20&times;10)/(hands + 10)</td><td>Raises more preflop</td><td>Calls/limps more, passive</td></tr>
+    <tr><td><code>three_bet_r</code></td><td>3-bet rate</td><td>(three_bet + 0.07&times;10)/(three_bet_opps + 10)</td><td>Re-raises often; widens opponent's 3-bet range</td><td>Only 3-bets premiums; tightens range</td></tr>
+    <tr><td><code>fold_to_open_r</code></td><td>Fold to open rate</td><td>(fold_to_open + 0.62&times;8)/(opps + 8)</td><td>Folds to opens often</td><td>Defends wide</td></tr>
+    <tr><td><code>fold_to_steal_r</code></td><td>Fold to steal rate</td><td>(fold_to_steal + 0.55&times;6)/(opps + 6)</td><td>Blinds give up vs late opens</td><td>Blinds defend</td></tr>
+    <tr><td><code>fold_to_3bet_r</code></td><td>Fold to 3-bet rate</td><td>(fold_to_3bet + 0.52&times;6)/(opps + 6)</td><td>Opens fold to re-raises; bluff 3-bets become profitable</td><td>Opens continue; bluff 3-bet less</td></tr>
+    <tr><td><code>cbet_r</code></td><td>Continuation bet rate</td><td>(cbet + 0.58&times;6)/(cbet_opps + 6)</td><td>Bets flop often</td><td>Checks flop often</td></tr>
+    <tr><td><code>fold_to_cbet_r</code></td><td>Fold to c-bet rate</td><td>(fold_to_cbet + 0.44&times;6)/(opps + 6)</td><td>Gives up on flop to a bet</td><td>Continues on flop; station signal</td></tr>
+    <tr><td><code>af</code></td><td>Aggression Factor</td><td>(post_bet_raise + 4)/(post_call + 3)</td><td>More bets and raises than calls; aggressive</td><td>Passive; calls more than bets. Note: this code version ignores folds unlike the usual AF formula</td></tr>
+    <tr><td><code>wtsd_r</code></td><td>Went to showdown rate</td><td>(wtsd + 0.30&times;8)/(saw_flop + 8)</td><td>Calls down to showdown more</td><td>Gives up before showdown</td></tr>
+    <tr><td><code>fold_post_r</code></td><td>Postflop fold rate</td><td>(post_fold + 0.38&times;10)/(post_call + post_fold + 0.25&times;post_bet_raise + 10)</td><td>Folds to postflop bets often</td><td>Sticky; calls or raises</td></tr>
+    <tr><td><code>river_bluff_r</code></td><td>River bluff rate at showdown</td><td>(river_weak_bets + 0.22&times;6)/(river_showdowns + 6)</td><td>Shows up with weak river bets often; used to set <code>bluff_w</code> up to 0.48</td><td>River bets are value-heavy; used to set <code>bluff_w</code> down to 0.08</td></tr>
+  </table>
+  <div class="tip"><b>Worked smoothing example.</b> An opponent folded to a c-bet 5 times out of 5. With prior 0.44 and weight 6: (0 + 0.44&times;6) / (5 + 6) = 2.64 / 11 = <b>0.24</b>. That is below 0.25, so the station rule (<code>fold_to_cbet_opps &ge; 5 and fold_to_cbet_r &lt; 0.25 and af &lt; 1.2</code>) can fire. If the prior weight were 10 instead of 6, the value would be 4.4/15 = 0.29 and the rule would NOT fire. So prior weight controls how fast the bot trusts a read.</div>
+
+  <h2>3.3 Derived player-type labels (v6)</h2>
+  <table>
+    <tr><th>Label</th><th>Full name</th><th>Exact condition in v6 (also see Chapter 5)</th><th>Effect inside bot</th></tr>
+    <tr><td><code>is_tag</code></td><td>Tight-Aggressive</td><td>hands &ge; 10 and [(0.13 &le; vpip_r &lt; 0.32 and af &gt; 1.55) or (vpip_r &lt; 0.30 and pfr_r &gt; 0.14 and af &gt; 1.35)]</td><td>Tightens postflop range after raises; excludes nit/maniac labels</td></tr>
+    <tr><td><code>is_station</code></td><td>Calling station / fish</td><td>Not tag/maniac; and [(hands &ge; 8 and vpip_r &gt; 0.48 and af &lt; 1.05 and fold_post_r &lt; 0.28) or (fold_to_cbet_opps &ge; 5 and fold_to_cbet_r &lt; 0.25 and af &lt; 1.2) or (hands &ge; 10 and vpip_r &gt; 0.62 and pfr_r &lt; 0.14)]</td><td>Bigger value bets (up to 1.75&times; pot on river); thin value; no bluffs; calls more</td></tr>
+    <tr><td><code>is_nit</code></td><td>Nit (tight passive)</td><td>Not tag/maniac; and [(hands &ge; 8 and vpip_r &lt; 0.22 and af &le; 1.6) or (fold_to_cbet_opps &ge; 5 and fold_to_cbet_r &gt; 0.58 and af &le; 1.6) or (hands &ge; 8 and vpip_r &lt; 0.28 and fold_post_r &gt; 0.48 and af &le; 1.6 and pfr_r &lt; 0.18)]</td><td>Wider steals; tight range after raises; extra fold margin; lower river <code>bluff_w</code> = 0.08; more bluffs against them</td></tr>
+    <tr><td><code>is_maniac</code></td><td>Loose-aggressive maniac</td><td>Not tag; and [(hands &ge; 8 and af &gt; 2.4 and vpip_r &ge; 0.30) or (hands &ge; 10 and pfr_r &gt; 0.34 and vpip_r &gt; 0.40) or (three_bet_opps &ge; 5 and three_bet_r &gt; 0.18 and vpip_r &ge; 0.28) or (river_showdowns &ge; 4 and river_bluff_r &gt; 0.42 and vpip_r &ge; 0.30)]</td><td>Wider ranges after raises; extra call margin discount; higher <code>bluff_w</code> = 0.42; more 3-bets/4-bets; slowplay monsters</td></tr>
+    <tr><td><code>is_random_like</code></td><td>Random-like caller</td><td>hands &ge; 12 and vpip_r &gt; 0.58 and 0.12 &le; pfr_r &le; 0.30 and af &lt; 0.9</td><td>Like a station; wider value 3-bets; no bluff 3-bets; river Bayes weights disabled</td></tr>
+  </table>
+  <div class="warn"><b>v6 change:</b> in v5, a tight player with high aggression could satisfy both <code>is_nit</code> and <code>is_maniac</code>. In v6, <code>is_tag</code> captures that player and the labels are mutually exclusive. This fixed the range-narrowing bug in real hands.</div>
+
+  <h2>3.4 Preflop settings in <code>bot.py</code> and <code>ranges.py</code></h2>
+  <table>
+    <tr><th>Variable / constant</th><th>Full name</th><th>Value in v6</th><th>If you raise it</th><th>If you lower it</th></tr>
+    <tr><td><code>RFI_PCT</code></td><td>Raise First In percentage</td><td>UTG 18, HJ 24.5, CO 32.5, BTN 48, SB 44 (percent of all hands)</td><td>Opens more hands; more aggression, more marginal spots</td><td>Opens fewer hands; tighter, more passive image, misses value</td></tr>
+    <tr><td><code>open_bb</code></td><td>Open raise size in big blinds</td><td>2.5 CO/BTN, 2.75 UTG/HJ, 3.0 SB; vs station 4.5 / 3.75 / 3.0 by hand strength</td><td>Bigger pot, more fold equity, more risk vs good hands</td><td>Cheaper steal, more callers, smaller pots</td></tr>
+    <tr><td><code>limpers</code> / iso size</td><td>Isolation raise size</td><td>(3.5 + 1 per limper + 0.75 if OOP) BB</td><td>Punishes limpers more, builds pot</td><td>Lets limpers see cheap flops</td></tr>
+    <tr><td><code>THREE_BET_VALUE</code></td><td>Value 3-bet hand set</td><td>AA, KK, QQ, JJ, AKs, AKo, AQs, TT</td><td>Add hands &rarr; 3-bets more thin value, more variance</td><td>Remove hands &rarr; only premiums 3-bet</td></tr>
+    <tr><td><code>THREE_BET_BLUFF_IP</code> / <code>_OOP</code></td><td>Bluff 3-bet hand sets</td><td>suited aces, suited connectors, K9s, Q9s, etc. (in position vs out of position)</td><td>More bluff 3-bets &rarr; more fold equity, more swing</td><td>Fewer bluff 3-bets &rarr; tighter, more predictable</td></tr>
+    <tr><td>bluff 3-bet freq</td><td>Chance to bluff 3-bet</td><td>0.36 if <code>fold_to_3bet_r &gt; 0.55</code>, else 0.16; only when no caller, not vs station/random</td><td>Attacks folders more, can overbluff</td><td>Safer, less pressure on opponents</td></tr>
+    <tr><td><code>FOUR_BET_VALUE</code></td><td>Value 4-bet hands</td><td>AA, KK, QQ, AKs, AKo</td><td>More 4-bet value; wider</td><td>Tighter 4-bets</td></tr>
+    <tr><td><code>FOUR_BET_BLUFF</code></td><td>Bluff 4-bet hands</td><td>A5s, A4s, K5s, A3s; chance 0.28; needs opponent 3-bet rate &gt; 0.08</td><td>More 4-bet bluffs &rarr; higher variance</td><td>Fewer bluff 4-bets</td></tr>
+    <tr><td>3-bet sizing multiplier</td><td>Size of re-raise</td><td>3.0&times; open IP, 3.8&times; OOP; 4.0&times;/4.5&times; vs station/random; cap 26 BB except AA/KK/AKs</td><td>More fold equity, larger pots, more commitment</td><td>Cheaper 3-bets, more calls</td></tr>
+    <tr><td><code>call_pct</code> (facing open)</td><td>Calling range vs one raise</td><td>Base 24% IP, 15.5% OOP, 12.5% OOP vs UTG; nit &times;0.70; steal +6; maniac/random +9; BB gets 32-48% vs small opens</td><td>Defends more; sees more flops, more dominated hands</td><td>Folds more; tighter, easier to steal on</td></tr>
+    <tr><td><code>call_pct</code> (facing 3-bet)</td><td>Calling range vs 3-bet</td><td>14% IP, 10% OOP; nit 7.5; maniac/random 20; extra small-pair/suited calls IP; 4-bet+ <code>pct &le; 3.5</code> always calls</td><td>Calls more 3-bets; more multi-street spots</td><td>Folds more to 3-bets</td></tr>
+    <tr><td><code>pot_odds &le; 0.22 and pct &le; 48</code></td><td>Cheap call rule</td><td>Call when price is very cheap and hand is not terrible</td><td>More calls (looser)</td><td>More folds</td></tr>
+    <tr><td><code>SPECULATIVE_CALL</code>, <code>BB_DEFEND_EXTRA</code></td><td>Playable hand sets</td><td>Small pairs, suited connectors, suited aces; wide blind defends</td><td>More speculative calls</td><td>More folding</td></tr>
+    <tr><td><code>all_in</code> thresholds</td><td>Commit thresholds</td><td>3-bet jams if target &ge; 65% of stack; 4-bet jams if call &ge; 32% stack or raise &ge; 28 BB</td><td>Jams earlier (fewer postflop decisions)</td><td>Jams later (more postflop play)</td></tr>
+  </table>
+
+  <h2>3.5 Postflop knobs: hand strength, simulation, bet sizes, margins</h2>
+  <h3>Simulation budget (<code>_sim_budget</code>)</h3>
+  <table>
+    <tr><th>Condition</th><th>Simulations per equity call</th><th>What raising it does</th><th>What lowering it does</th></tr>
+    <tr><td>time bank &lt; 900 ms</td><td>30</td><td>More accurate equity, more CPU time, risk of timeout</td><td>Less accurate (at 30 sims, 95% error is about &plusmn;18 percentage points), but safe on time</td></tr>
+    <tr><td>time bank &lt; 2000 ms</td><td>80</td><td>Same tradeoff</td><td>Same tradeoff</td></tr>
+    <tr><td>time bank &lt; 4000 ms</td><td>180</td><td>Same tradeoff</td><td>Same tradeoff</td></tr>
+    <tr><td>time per remaining hand &lt; 40 ms</td><td>140</td><td>Same tradeoff</td><td>Same tradeoff</td></tr>
+    <tr><td>time per remaining hand &lt; 70 ms</td><td>280</td><td>Same tradeoff</td><td>Same tradeoff</td></tr>
+    <tr><td>Otherwise (normal league session)</td><td>420</td><td>About &plusmn;4.8 pp error at 50% equity</td><td>Faster but noisier decisions</td></tr>
+    <tr><td>Big bet: <code>to_call &ge; 0.4 &times; pot</code> and sims &ge; 140</td><td>&times;1.3, capped at 560</td><td>More precision on important decisions</td><td>Slightly faster, slightly noisier big calls</td></tr>
+  </table>
+
+  <h3>Hand-strength thresholds (postflop)</h3>
+  <table>
+    <tr><th>Check / threshold</th><th>Full meaning</th><th>What raising it does</th><th>What lowering it does</th></tr>
+    <tr><td><code>is_monster</code></td><td>Full house+, nut flush, non-paired flush/trips, set (cat &ge; 6, cat 5 without four-flush, cat 4 without four-flush and not paired, set)</td><td>Fewer "monster" labels; some value hands drop to strong</td><td>More hands get monster line (big bets, raises)</td></tr>
+    <tr><td><code>is_strong</code></td><td>Monster OR two pair, overpair, top pair with kicker rank &ge; 10, trips</td><td>Fewer hands qualify for the "call any normal bet" override</td><td>More hands call normal bets (looser, more calls)</td></tr>
+    <tr><td><code>eq &ge; 0.86</code></td><td>Very high equity monster line</td><td>Fewer big-bet/value spots</td><td>More aggressive value betting with slightly weaker hands</td></tr>
+    <tr><td><code>eq &ge; 0.72</code></td><td>Strong made / high equity</td><td>Requires stronger hand to bet big</td><td>More value bets with medium-strong hands</td></tr>
+    <tr><td><code>eq &ge; 0.58</code> flop</td><td>Flop strong-enough-to-bet</td><td>Fewer flop value bets</td><td>More flop betting (value + thin)</td></tr>
+    <tr><td><code>eq &ge; 0.63</code> river thin value</td><td>River thin value threshold</td><td>Safe, only strong thin value</td><td>More thin river bets (higher variance, more value vs stations)</td></tr>
+    <tr><td><code>eq &ge; 0.51</code> river vs station</td><td>Thin value vs calling stations</td><td>Only bets better rivers vs fish</td><td>Thinner value vs stations</td></tr>
+    <tr><td><code>eq &gt; 0.28</code> river bluff</td><td>Bluff only with weak hands below this equity</td><td>More hands become "bluff candidates" (fewer value candidates)</td><td>Only pure air bluffs; medium hands check instead</td></tr>
+    <tr><td><code>eq &gt;= 0.74 / 0.84</code></td><td>Value raise thresholds facing a bet</td><td>Raise only stronger hands</td><td>Raise thinner</td></tr>
+    <tr><td><code>eq &gt;= 0.42 and spr &lt;= 0.45</code></td><td>Auto-call when pot is big vs stack</td><td>Only commit with more equity</td><td>Call off more often in low-SPR spots</td></tr>
+  </table>
+
+  <h3>Bet sizing table (<code>_postflop_checked_to</code>)</h3>
+  <p>All sizes below are a fraction of the pot. <code>_bet_pot_frac()</code> turns the fraction into chips: target = my_bet + to_call + (pot + to_call) &times; fraction. If the target exceeds stack &times; <b>jam threshold</b> (0.72 normally, 0.78 vs stations), the bot goes all-in.</p>
+  <table>
+    <tr><th>Situation</th><th>Default size</th><th>Vs station</th><th>River</th></tr>
+    <tr><td>Monster / equity &ge; 0.86</td><td>Flop 0.56, turn 0.72 (0.78 if wet or multiway)</td><td>0.82 dry, 0.95 wet</td><td>0.72 (or 0.55 vs nit); &ge;0.93 equity HU: 0.78 or 1.20 (56% chance); vs station 0.92 / 1.28 / 1.75 by equity</td></tr>
+    <tr><td>Strong made / equity &ge; 0.72</td><td>Flop 0.46, turn 0.62; 0.70 if wet or multiway</td><td>0.85 if eq &ge; 0.76 else 0.68</td><td>Default 0.58 if eq &ge; 0.78 else 0.40; station 0.88 / 0.62</td></tr>
+    <tr><td>River thin value</td><td>0.35 (HU, eq &ge; 0.63)</td><td>0.58 if eq &ge; 0.62 else 0.44 (eq &ge; 0.51)</td><td>&mdash;</td></tr>
+    <tr><td>River bluff</td><td>0.70 pot</td><td>Never (excluded)</td><td>&mdash;</td></tr>
+    <tr><td>Flop top pair / &ge; 0.58</td><td>0.42</td><td>0.62</td><td>&mdash;</td></tr>
+    <tr><td>Flop draw bet</td><td>0.46 dry, 0.64 wet</td><td>Only strong draws or eq &ge; 0.46</td><td>&mdash;</td></tr>
+    <tr><td>Flop c-bet (as preflop raiser, HU)</td><td>Dry: 0.32, frequency 0.88 vs nit / 0.74 IP / 0.52 OOP. Wet: 0.55 if eq &ge; 0.48 or any draw</td><td>0.55 if eq &ge; 0.54 or two overcards + backdoor flush draw</td><td>&mdash;</td></tr>
+    <tr><td>Turn value / draw / bluff</td><td>0.46 value, 0.62 strong draw, 0.55 open-ended draw, 0.56 bluff</td><td>0.68 value, no regular bluffs</td><td>&mdash;</td></tr>
+  </table>
+  <p><b>Tuning:</b> making any <b>size</b> bigger increases value when called by worse hands, but also increases risk and lowers the chance of a call. Making <b>bluff frequency</b> bigger pressures nits more, but loses more when called by stations or sharks. Making <b>jam threshold</b> bigger (closer to 1.0) makes the bot shove less often and keep chips behind; smaller makes more all-in commitment.</p>
+
+  <h3>Call margins and discounts (<code>_postflop_facing_bet</code>)</h3>
+  <p>The bot calls when <code>equity &ge; pot_odds + margin - implied_discount</code>. <b>Pot odds</b> = price of the call (Chapter 4). <b>Margin</b> is extra safety equity the bot demands. <b>Implied discount</b> is a bonus for future chips the bot expects to win with a draw.</p>
+  <table>
+    <tr><th>Adjustment</th><th>Exact value</th><th>If you increase it</th><th>If you decrease it</th></tr>
+    <tr><td>Base margin</td><td>0.04</td><td>Folds more against bets</td><td>Calls more</td></tr>
+    <tr><td>River margin</td><td>0.035 HU, 0.065 multiway</td><td>Folds more marginal rivers</td><td>More river bluff-catching</td></tr>
+    <tr><td>Multiway penalty</td><td>+0.03 per extra opponent (max +0.06)</td><td>Much tighter multiway</td><td>Looser multiway</td></tr>
+    <tr><td>Facing raise penalty</td><td>+0.065</td><td>Respects raises more</td><td>Calls raises lighter</td></tr>
+    <tr><td>Big bet penalties</td><td>+0.035 if bet &ge; 0.90 pot; +0.045 more if &ge; 1.50 pot</td><td>Folds more to overbets</td><td>Calls big bets lighter</td></tr>
+    <tr><td>Vs nit</td><td>+0.05, plus +0.06 if facing a raise or bet &ge; 0.80 pot</td><td>Even more disciplined vs nits</td><td>Pays off nits more</td></tr>
+    <tr><td>Vs maniac</td><td>&minus;0.06; river extra &minus;0.035 if river bluff rate &gt; 0.35</td><td>Calls maniacs down more</td><td>Folds to maniacs more</td></tr>
+    <tr><td>Vs random-like</td><td>&minus;0.05</td><td>Calls them down more</td><td>Folds more</td></tr>
+    <tr><td>River flush blocker bonus</td><td>&minus;0.035 if equity &ge; pot odds &minus; 0.02</td><td>Calls slightly lighter when holding a blocker</td><td>Ignores blocker</td></tr>
+  </table>
+  <table>
+    <tr><th>Implied-odds discount (flop/turn, not facing raise, stack &ge; 3&times; call)</th><th>Value</th><th>Effect of raising it</th><th>Effect of lowering it</th></tr>
+    <tr><td>Nut flush draw</td><td>0.090</td><td>Calls draws even when direct pot odds are bad</td><td>Folds more draws</td></tr>
+    <tr><td>Flush draw + open-ended straight draw</td><td>0.140</td><td>Very loose with combo draws</td><td>Tighter</td></tr>
+    <tr><td>Flush draw</td><td>0.065</td><td>Chases more flush draws</td><td>Folds more</td></tr>
+    <tr><td>Open-ended straight draw</td><td>0.055</td><td>Chases more straight draws</td><td>Tighter</td></tr>
+    <tr><td>Gutshot + at least one overcard (flop)</td><td>0.035</td><td>More speculative calls</td><td>More folds</td></tr>
+  </table>
+
+  <h3>Other postflop action rules</h3>
+  <table>
+    <tr><th>Rule</th><th>Where</th><th>Exact logic</th><th>Tuning effect</th></tr>
+    <tr><td>Strong-hand override vs normal bet</td><td><code>_postflop_facing_bet</code></td><td>Call if <code>is_strong</code> and bet &le; 0.58 pot, except nit raise with cat &le; 1. <b>v6 river check:</b> on river, override is disabled if facing a raise and equity &lt; pot odds + 0.02, or if equity &lt; pot odds &minus; 0.04.</td><td>Raise 0.58 &rarr; fewer automatic calls; lower it &rarr; more calls</td></tr>
+    <tr><td>Slowplay frequency</td><td>checked-to / facing-bet raise</td><td>35% trap check/call with monsters vs maniac on dry flop or turn (wet &lt; 0.45, SPR &gt; 2)</td><td>Higher &rarr; more trapping, less value now</td></tr>
+    <tr><td>Value raise sizes</td><td>facing bet</td><td>Monster/eq&ge;0.84: 1.25&times; pot vs station else 0.88 on river or low SPR; else 0.72 dry / 0.90 wet. Strong: 0.88 station else 0.75</td><td>Bigger &rarr; more value, more folds by worse hands</td></tr>
+    <tr><td>Semi-bluff raise frequency</td><td>facing bet</td><td>25% with strong draw on flop/turn, not facing raise, not vs station/random, SPR &ge; 1.8; raises 0.80 pot</td><td>Higher &rarr; more aggression and variance</td></tr>
+    <tr><td>Turn/River bluff frequencies</td><td>checked-to</td><td>Turn: 0.36 vs nit, else 0.16 (+0.10 scary board, +0.12 gutshot or flush blocker), bet 0.56; also bets if eq &ge; 0.45. River: 0.30 vs nit, else 0.16 (+0.18 flush blocker, +0.08 high board or flush possible), capped 0.55, bet 0.70</td><td>Higher &rarr; more bluffs, more folds from opponents, more losses when called</td></tr>
+    <tr><td>Playing-the-board river rule</td><td>facing bet</td><td>If hero only plays the board and bet &ge; 0.35 pot, fold (or check)</td><td>Fixed safety rule</td></tr>
+  </table>
+
+  <h2>3.6 Board and hand analysis flags (<code>eval_fast.py</code>)</h2>
+  <div class="two">
+    <div>
+      <h3>Board flags from <code>analyze_board()</code></h3>
+      <table>
+        <tr><th>Flag</th><th>Meaning / how used</th></tr>
+        <tr><td><code>n</code></td><td>Cards on board (3, 4, 5)</td></tr>
+        <tr><td><code>high</code>, <code>low</code></td><td>Highest and lowest board rank index (0..12). Used for "scary board" checks (high &ge; 11)</td></tr>
+        <tr><td><code>paired</code>, <code>trips_board</code>, <code>two_pair_board</code></td><td>Board pairs. Paired boards reduce monster status for flush/trips rules and lower wetness by 0.15</td></tr>
+        <tr><td><code>max_suit</code>, <code>flush_suit</code></td><td>Most cards of one suit and which suit. 3+ = flush possible; 4+ = four-flush</td></tr>
+        <tr><td><code>monotone</code>, <code>two_tone</code>, <code>rainbow</code></td><td>Three of a suit on flop; two of a suit; all different suits</td></tr>
+        <tr><td><code>max_conn</code></td><td>Most board ranks inside any five-rank straight window (incl. wheel). 4 = four to a straight</td></tr>
+        <tr><td><code>straight_possible</code>, <code>four_straight</code></td><td>Three or four connected ranks on board</td></tr>
+        <tr><td><code>wet</code></td><td>Danger score 0..1. Starts 0, adds: 3 of a suit +0.35 flop / +0.25 later; 2 of a suit +0.18; 4+ of a suit +0.45; max_conn &ge;4 +0.42, =3 +0.26, =2 +0.08; low unpaired board +0.10; paired &minus;0.15; rainbow disconnected high board &minus;0.10; clamped 0..1</td></tr>
+      </table>
+      <p class="small"><b>Wetness tuning:</b> if you weight flush/straight terms higher, more boards count as "wet". The bot then uses bigger bets with strong hands, stops slowplaying, and changes draw logic. Lower weights make it treat most boards as dry and use small bets more often.</p>
+    </div>
+    <div>
+      <h3>Hand flags from <code>analyze_hand()</code></h3>
+      <table>
+        <tr><th>Flag</th><th>Meaning / how used</th></tr>
+        <tr><td><code>cat</code></td><td>Made-hand category 0..8 (Chapter 1 ranks). Drives monster / strong checks</td></tr>
+        <tr><td><code>is_top_pair</code>, <code>tp_kicker</code></td><td>Top pair on board; kicker rank (9 = queen). Kicker &ge; 10 (king/ace) counts as strong</td></tr>
+        <tr><td><code>is_overpair</code></td><td>Pocket pair above the highest board card</td></tr>
+        <tr><td><code>is_two_pair</code></td><td>Two pair made with both hole cards on an unpaired board</td></tr>
+        <tr><td><code>is_set</code> / <code>is_trips</code></td><td>Pocket pair + board card / one hole card + board pair</td></tr>
+        <tr><td><code>is_second_pair</code>, <code>is_bottom_pair</code></td><td>Second pair / weaker pair. Used in analysis, not main betting rules</td></tr>
+        <tr><td><code>nut_flush</code></td><td>Flush with the ace of the suit (or king when ace is on board)</td></tr>
+        <tr><td><code>fd</code>, <code>nut_fd</code>, <code>bdfd</code></td><td>Flush draw (4 to a suit with your card), nut flush draw, backdoor flush draw (needs 2 more cards, flop only)</td></tr>
+        <tr><td><code>oesd</code>, <code>gutshot</code>, <code>bdsd</code></td><td>Open-ended straight draw (2 ranks complete it), gutshot (1 rank), backdoor straight draw</td></tr>
+        <tr><td><code>strong_draw</code></td><td>Flush draw plus (open-ender, gutshot, overcard, or nut flush draw)</td></tr>
+        <tr><td><code>any_draw</code></td><td>Any of flush draw, open-ender, gutshot</td></tr>
+        <tr><td><code>overcards</code></td><td>How many hole ranks beat the highest board rank (0..2)</td></tr>
+        <tr><td><code>flush_blocker</code></td><td>You hold a high card of the flush suit, which makes opponent's flushes less likely</td></tr>
+        <tr><td><code>playing_board</code></td><td>Your best hand is exactly the board (your cards do not help)</td></tr>
+      </table>
+    </div>
+  </div>
+</div>
+<!-- ============ CHAPTER 4 ============ -->
+<div class="chapter">
+  <h1>4. The Math Models</h1>
+  <p>The bot uses five math ideas: <b>equity</b> (win chance), <b>Monte Carlo simulation</b> (estimate equity by sampling), <b>pot odds</b> (price of a call), <b>expected value (EV)</b> (average profit of a choice), and <b>Bayesian weighting</b> (update a range after an action). Every decision comes from comparing these numbers.</p>
+
+  <h2>4.1 Equity &mdash; "how often do I win?"</h2>
+  <p><b>Equity</b> is the share of the pot you expect to win at showdown if all cards are dealt out. If you win 60% and lose 40%, your equity is 0.60. A tie counts as half a win. In the bot, equity is always measured against an <b>opponent range</b> (the set of hands the opponent may hold), never against one exact hand.</p>
+  <div class="formula">range_equity_mc(hole, board, opp_ranges, sims, rng)
+  for each simulation:
+      deal random remaining board cards
+      for each opponent: pick a random combo from their range
+      compare hands &rarr; win = 1, tie = 0.5, loss = 0
+  equity = total / sims</div>
+  <div class="two">
+    <div class="card">
+      <h3>Starting ranges in plain numbers</h3>
+      <ul class="tight">
+        <li>1,326 total starting combos (52 &times; 51 / 2).</li>
+        <li>169 canonical hand types: AA, AKs, AKo, etc.</li>
+        <li>"s" = suited (same suit), "o" = offsuit (different suits).</li>
+        <li><code>hand_percentile("AQs")</code> returns the cumulative percent of combos at or above that hand's rank, for example about 6%.</li>
+        <li><code>get_range_combos(lo, hi)</code> returns all combos between two percentiles. Example: (0, 20) = top 20% of hands, about 265 combos.</li>
+        <li>The ordering <code>HAND_ORDER_169</code> is a hand-written ranking of playability and strength. It is close to real preflop equity but not exact. Example: small pairs and suited connectors are placed higher than raw hot-and-cold equity because they play well after the flop.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>The sample error (why simulation count matters)</h3>
+      <p class="tight">Equity from <code>sims</code> samples has random error. For true equity near 50%, the 95% confidence interval is about <b>&plusmn;98% / &radic;sims</b>.</p>
+      <table style="margin-bottom:0">
+        <tr><th>sims</th><th>95% error at 50% equity</th></tr>
+        <tr><td>30</td><td>&plusmn;17.9 percentage points</td></tr>
+        <tr><td>80</td><td>&plusmn;11.0 pp</td></tr>
+        <tr><td>140</td><td>&plusmn;8.3 pp</td></tr>
+        <tr><td>280</td><td>&plusmn;5.9 pp</td></tr>
+        <tr><td>420</td><td>&plusmn;4.8 pp</td></tr>
+        <tr><td>560</td><td>&plusmn;4.1 pp</td></tr>
+      </table>
+    </div>
+  </div>
+  <div class="figure">
+    <div class="svg-wrap">
+      <svg viewBox="0 0 700 150" xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:180mm;">
+        <g font-family="Segoe UI, Arial" font-size="9">
+          <line x1="60" y1="118" x2="670" y2="118" stroke="#9fb3ad" stroke-width="1.2"/>
+          <text x="60" y="134" fill="#53636b">sims 30</text>
+          <text x="170" y="134" fill="#53636b">80</text>
+          <text x="270" y="134" fill="#53636b">140</text>
+          <text x="390" y="134" fill="#53636b">280</text>
+          <text x="495" y="134" fill="#53636b">420</text>
+          <text x="600" y="134" fill="#53636b">560</text>
+          <line x1="60" y1="22" x2="670" y2="22" stroke="#dbe6e2" stroke-dasharray="3 3"/>
+          <text x="8" y="25" fill="#53636b">50%</text>
+          <g stroke="#1f8a70" stroke-width="5" stroke-linecap="round">
+            <line x1="90" y1="23" x2="90" y2="117"/>
+            <line x1="190" y1="45" x2="190" y2="95"/>
+            <line x1="290" y1="53" x2="290" y2="87"/>
+            <line x1="410" y1="60" x2="410" y2="80"/>
+            <line x1="515" y1="63" x2="515" y2="77"/>
+            <line x1="620" y1="65" x2="620" y2="75"/>
+          </g>
+          <g fill="#e09432">
+            <circle cx="90" cy="70" r="4"/><circle cx="190" cy="70" r="4"/><circle cx="290" cy="70" r="4"/>
+            <circle cx="410" cy="70" r="4"/><circle cx="515" cy="70" r="4"/><circle cx="620" cy="70" r="4"/>
+          </g>
+          <text x="380" y="12" text-anchor="middle" fill="#0d3b3a" font-weight="bold">Equity estimate spread around the true value (50%)</text>
+        </g>
+      </svg>
+    </div>
+    <figcaption>Figure 4.1 &mdash; Fewer simulations means a wider random error. At 30 sims the answer can be off by almost 18 points. The bot normally uses 420, which is about &plusmn;5 points.</figcaption>
+  </div>
+  <table>
+    <tr><th>Equity knob</th><th>What happens if you raise it</th><th>What happens if you lower it</th></tr>
+    <tr><td>Number of simulations</td><td>More accurate equity per decision; slower; risk of hitting the time limit if too high</td><td>Faster decisions; noisier calls and folds, especially near break-even prices</td></tr>
+    <tr><td>Opponent range width (wider = higher <code>high_pct</code>)</td><td>Equity goes up (opponent has more weak hands); bot calls and value bets more</td><td>Equity goes down (opponent has only strong hands); bot folds more</td></tr>
+    <tr><td>Opponent range low cut <code>low_pct</code></td><td>Removes the strongest hands from opponent range; modest equity rise</td><td>Includes more premium hands; equity drops</td></tr>
+    <tr><td>Using Bayesian river weights instead of raw range</td><td>Equity drops after opponent bets/raises (they have more strong hands); rises after a check</td><td>No weighting: ignores what the action told you; calls too much vs value and folds too much vs bluffs</td></tr>
+  </table>
+  <div class="warn"><b>Limit of Monte Carlo multiway equity:</b> each opponent's hand is drawn independently from their own range. It handles card removal for hero and board (dead cards), but it does not model that one opponent's call changes another opponent's range. It is a fast approximation, good enough for sizing and thresholds, not solver-perfect.</div>
+
+  <h2>4.2 Pot odds and expected value (EV)</h2>
+  <p><b>Pot odds</b> is the price of a call, written as the fraction of the pot you must win to break even.</p>
+  <div class="formula">pot_odds = to_call / (pot + to_call)
+break-even equity = pot_odds
+EV(call) = equity &times; (pot + to_call) &minus; to_call     (compared with folding, EV = 0)</div>
+  <div class="card">
+    <h3>Worked call example</h3>
+    <p class="tight">Before the bet, the pot is 3,000. Villain bets 2,000. Now <code>pot</code> in the state is 5,000 (it includes the bet) and <code>to_call</code> = 2,000.</p>
+    <div class="formula">pot_odds = 2000 / (5000 + 2000) = 2000 / 7000 = 0.286 = 28.6%
+EV(call) with 35% equity = 0.35 &times; 7000 &minus; 2000 = +450 chips
+EV(call) with 20% equity = 0.20 &times; 7000 &minus; 2000 = &minus;600 chips</div>
+    <p style="margin-bottom:0">With 35% equity the call makes 450 chips on average. With 20% it loses 600 chips on average. The break-even point is exactly 28.6%.</p>
+  </div>
+  <p>The bot does not call at exactly break-even. It adds a <b>margin</b> and subtracts an <b>implied-odds discount</b> for draws (all values in Table 3.5):</p>
+  <div class="formula">call if:  equity &ge; pot_odds + margin &minus; implied_discount</div>
+  <table>
+    <tr><th>Knob</th><th>Direction</th><th>Effect on behaviour</th><th>When to use it</th></tr>
+    <tr><td>margin</td><td>&uarr; higher</td><td>Needs more equity to call. Folds more. Lower variance, but folds to bluffs more often.</td><td>Against nits, multiway pots, big bets, raises</td></tr>
+    <tr><td>margin</td><td>&darr; lower</td><td>Calls more often. Catches more bluffs, but pays off value more often.</td><td>Against maniacs, stations, small bets</td></tr>
+    <tr><td>implied_discount</td><td>&uarr; higher</td><td>Calls draws that are not yet getting the right direct price</td><td>Deep stacks, hidden draws, passive opponents</td></tr>
+    <tr><td>implied_discount</td><td>&darr; lower</td><td>Folds draws that miss direct pot odds</td><td>Short stacks, aggressive opponents, reverse implied odds</td></tr>
+  </table>
+  <div class="note"><b>SPR (Stack-to-Pot Ratio)</b> = my_stack / pot. SPR is computed on every postflop decision. When SPR is low (roughly under 1), one more bet commits the stack, so pair strength matters more than draw potential. When SPR is high, draws and position matter more. The bot uses SPR in monster raises (jam if SPR &le; 1.6), semi-bluff raises (need SPR &ge; 1.8), and one auto-call rule (equity &ge; 0.42 and SPR &le; 0.45).</div>
+  <div class="two">
+    <div class="card">
+      <h3>Implied odds</h3>
+      <p class="tight" style="margin-bottom:0">Extra chips you expect to win on later streets if you hit your draw. Example: a flush draw has about 9 winning cards out of 46 unknown cards on the turn (roughly 19.6% to hit on the river). If the pot gives only 15%, the direct price is bad. But if stacks are deep and the opponent will pay when the flush arrives, the total price can be good. The bot's <code>implied_disc</code> of 0.035 to 0.14 models this.</p>
+    </div>
+    <div class="card">
+      <h3>Reverse implied odds</h3>
+      <p class="tight" style="margin-bottom:0">The opposite risk. You make a weak hand that still loses money: top pair with a weak kicker against a tight raiser, or a low flush against a higher flush. This is why the bot narrows ranges for nits/TAGs and adds margins against big bets and raises. It also explains why the bot does not call big river raises just because it has trips: the opponent's value range beats it.</p>
+    </div>
+  </div>
+
+  <h2>4.3 Bayesian weighting on the river</h2>
+  <p><b>Bayes' theorem</b> is a simple idea: start with a guess, then update it with evidence. On the river, the "guess" is the opponent's preflop range. The "evidence" is what the opponent did on the river. A river raise or big bet makes strong hands much more likely; a check makes them less likely. The bot implements this by giving every opponent combo a <b>weight</b>: 1.0 means "fully possible", 0.04 means "almost impossible".</p>
+  <div class="formula">posterior weight(hand | action)  &prop;  prior range(hand) &times; likelihood(action | hand)</div>
+  <p>Combos are sorted into four strength tiers: <b>tier 3</b> = strong value (two pair or better, overpair, trips, straight, flush, full house), <b>tier 2</b> = good top pair (kicker queen or better), <b>tier 1</b> = weak or medium pair, <b>tier 0</b> = air or playing the board. The likelihood weights in <code>river_weighted_equity()</code> are:</p>
+  <table>
+    <tr><th>Opponent river action</th><th>Tier 3 strong value</th><th>Tier 2 good top pair</th><th>Tier 1 weak/medium pair</th><th>Tier 0 air / bluff</th><th>Meaning</th></tr>
+    <tr><td><code>raise</code></td><td>1.00</td><td>0.22</td><td>0.04</td><td><code>bluff_w &times; 0.90</code></td><td>A river raise is very polarized: mostly monsters, very little air</td></tr>
+    <tr><td><code>bet_big</code> (&ge; 70% pot)</td><td>1.00</td><td>0.45</td><td>0.10</td><td><code>bluff_w</code></td><td>Big bets are strong or bluffs</td></tr>
+    <tr><td><code>bet_med</code> (35&ndash;70%)</td><td>0.95</td><td>0.78</td><td>0.25</td><td><code>bluff_w &times; 0.85</code></td><td>Medium bets have more value and some bluffs</td></tr>
+    <tr><td><code>bet_small</code> (&lt; 35%)</td><td>0.80</td><td>0.90</td><td>0.55</td><td><code>bluff_w &times; 0.55</code></td><td>Small bets are often thin value or cheap bluffs</td></tr>
+    <tr><td><code>check</code></td><td>0.28</td><td>0.65</td><td>1.00</td><td>1.00</td><td>A check caps the range: strong hands are unlikely</td></tr>
+    <tr><td><code>neutral</code></td><td>1.00</td><td>1.00</td><td>1.00</td><td>1.00</td><td>No action evidence; plain exact equity</td></tr>
+  </table>
+  <p><b><code>bluff_w</code> (bluff weight)</b> is the one free parameter for air. In v6 it is chosen as: default <b>0.20</b>; vs nit <b>0.08</b>; vs maniac <b>0.42</b>; otherwise, after 3+ observed river showdowns, the opponent's own <code>river_bluff_r</code> clamped to 0.08&ndash;0.48. If the opponent is loose (station or random-like), all weights are set to 1.0 because those players bet all kinds of hands and have no polarized range.</p>
+  <div class="two">
+    <div class="card">
+      <h3>Antigravity hand: Bayesian math in action</h3>
+      <p class="tight">Board: 6&hearts; A&clubs; 9&hearts; A&hearts; J&clubs;. Hero holds A&clubs; 4&clubs; (trips aces). Pot after hero's river bet: 14,991. Villain raises all-in 5,159 to call (pot odds 25.6%).</p>
+      <ul class="tight">
+        <li>Before the raise, hero equity was <b>0.7606</b> (76%).</li>
+        <li>After weighting the raise, equity fell to <b>0.1748</b> (17.5%). Strong opponent hands rose to <b>89.8%</b> of weight.</li>
+        <li>17.5% &lt; 25.6% pot odds, so the call is &minus;EV.</li>
+        <li>v5 ignored this because the "strong hand" override called any bet up to 0.58 pot. v6 added a river sanity check and folds here.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>How to tweak Bayesian parameters</h3>
+      <table style="margin-bottom:0">
+        <tr><th>Change</th><th>Effect</th></tr>
+        <tr><td>Raise <code>bluff_w</code></td><td>Air gets more weight &rarr; equity rises &rarr; calls more. Good vs heavy bluffers, bad vs value-heavy players</td></tr>
+        <tr><td>Lower <code>bluff_w</code></td><td>Air gets less weight &rarr; folds more vs river bets and raises</td></tr>
+        <tr><td>Raise the tier-3 weights or the air weight for a given action</td><td>Make the action look stronger or bluffer; moves equity down or up</td></tr>
+        <tr><td>Raise tier-1/2 weights on bets</td><td>Opponent range looks more merged/thin &rarr; hero calls more with medium hands</td></tr>
+      </table>
+    </div>
+  </div>
+  <div class="key"><b>The optimal way to use these models:</b> equity answers "how often do I win"; pot odds and EV answer "is the price good"; Bayes answers "what does the opponent's action mean". Use all three. Never trust equity without a range. Never compare equity to 50%; compare it to the pot odds plus margin. And remember that every range and weight is an estimate, so prefer changes that are robust to small errors.</div>
+
+  <h2>4.4 Shrinkage and variance</h2>
+  <ul>
+    <li><b>Shrinkage (empirical Bayes)</b> in the tracker: a 1-for-1 small sample should not be treated as a 100% rate. The smoothing formula pulls it toward the prior. Formula and tuning are in Chapter 3.2.</li>
+    <li><b>Variance</b> is the natural swing of results. A good player can lose many hands in a row. A bot that calls more has higher variance (bigger swings); a bot that folds more has lower variance but may fold too much.</li>
+    <li><b>Sample error on score:</b> score in mbb/hand has a standard error of about <code>sd / &radic;N</code>, where N is hands. In a league night of 6,000 hands the 95% interval was about &plusmn;432 mbb/hand. So a difference smaller than that over a night is mostly luck. For a single sparring table (6,000 hands each bot), a difference of 50&ndash;250 mbb/hand is still within noise. Check repeated seeds and many tables before you accept a tuning change.</li>
+  </ul>
+</div>
+
+<!-- ============ CHAPTER 5 ============ -->
+<div class="chapter">
+  <h1>5. Player Types</h1>
+  <p>Poker players are usually described with two axes: <b>tight vs loose</b> (how many hands they play, measured by VPIP) and <b>passive vs aggressive</b> (how often they bet and raise, measured by AF and PFR). Put them on a grid and common names appear:</p>
+
+  <div class="figure">
+    <div class="svg-wrap">
+      <svg viewBox="0 0 680 300" xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:170mm;">
+        <defs><marker id="ax" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="#53636b"/></marker></defs>
+        <line x1="90" y1="260" x2="640" y2="260" stroke="#53636b" stroke-width="1.5" marker-end="url(#ax)"/>
+        <line x1="90" y1="260" x2="90" y2="20" stroke="#53636b" stroke-width="1.5" marker-end="url(#ax)"/>
+        <text x="365" y="290" text-anchor="middle" font-family="Segoe UI, Arial" font-size="11" fill="#40505c">Loose (high VPIP) &rarr;</text>
+        <text x="30" y="140" text-anchor="middle" font-family="Segoe UI, Arial" font-size="11" fill="#40505c" transform="rotate(-90 30 140)">Passive (low AF) &rarr; Aggressive (high AF)</text>
+        <g font-family="Segoe UI, Arial" font-size="10">
+          <rect x="100" y="26" width="255" height="100" rx="10" fill="#e8f3ef" stroke="#1f8a70" stroke-width="1.5"/>
+          <text x="227" y="52" text-anchor="middle" font-weight="bold" fill="#0d5b4a" font-size="12">TIGHT &middot; PASSIVE</text>
+          <text x="227" y="74" text-anchor="middle" fill="#1b2430">Nit / Rock</text>
+          <text x="227" y="94" text-anchor="middle" font-size="8.5" fill="#53636b">low VPIP, low PFR, folds a lot</text>
+          <text x="227" y="110" text-anchor="middle" font-size="8.5" fill="#53636b">easy to steal from; respect their bets</text>
+          <rect x="365" y="26" width="255" height="100" rx="10" fill="#fdf3e7" stroke="#e09432" stroke-width="1.5"/>
+          <text x="492" y="52" text-anchor="middle" font-weight="bold" fill="#8a4d0c" font-size="12">TIGHT &middot; AGGRESSIVE</text>
+          <text x="492" y="74" text-anchor="middle" fill="#1b2430">TAG / Shark / Regular</text>
+          <text x="492" y="94" text-anchor="middle" font-size="8.5" fill="#53636b">good ranges, strong bets, some bluffs</text>
+          <text x="492" y="110" text-anchor="middle" font-size="8.5" fill="#53636b">toughest normal opponent</text>
+          <rect x="100" y="150" width="255" height="100" rx="10" fill="#eef5fb" stroke="#3b7db0" stroke-width="1.5"/>
+          <text x="227" y="176" text-anchor="middle" font-weight="bold" fill="#1a4f78" font-size="12">LOOSE &middot; PASSIVE</text>
+          <text x="227" y="198" text-anchor="middle" fill="#1b2430">Fish / Calling station</text>
+          <text x="227" y="218" text-anchor="middle" font-size="8.5" fill="#53636b">calls wide, raises rarely, chases draws</text>
+          <text x="227" y="234" text-anchor="middle" font-size="8.5" fill="#53636b">value bet big, never bluff</text>
+          <rect x="365" y="150" width="255" height="100" rx="10" fill="#fbeef0" stroke="#c05165" stroke-width="1.5"/>
+          <text x="492" y="176" text-anchor="middle" font-weight="bold" fill="#8c2b3d" font-size="12">LOOSE &middot; AGGRESSIVE</text>
+          <text x="492" y="198" text-anchor="middle" fill="#1b2430">LAG / Maniac / Whale</text>
+          <text x="492" y="218" text-anchor="middle" font-size="8.5" fill="#53636b">wide ranges, frequent bets and bluffs</text>
+          <text x="492" y="234" text-anchor="middle" font-size="8.5" fill="#53636b">call down lighter, trap with monsters</text>
+        </g>
+      </svg>
+    </div>
+    <figcaption>Figure 5.1 &mdash; The two-axis player map. A "GTO shark" sits near tight-aggressive but mixes balanced bluffs based on board and position.</figcaption>
+  </div>
+
+  <h2>5.1 What the bot means by each name</h2>
+  <table>
+    <tr><th>Type (full form)</th><th>Typical raw stats</th><th>How it plays</th><th>How v6 detects it</th><th>How v6 exploits it / adjusts</th></tr>
+    <tr><td><b>Nit</b> (tight passive)<br>"rock"</td><td>VPIP &lt; ~22%, PFR low, AF &le; 1.6, folds to c-bets &gt; 58%</td><td>Waits for big hands. Bets only with strength. Gives up easily.</td><td><code>is_nit</code>: 8+ hands, vpip_r &lt; 0.22 and af &le; 1.6, or 5+ c-bet folds at &gt; 0.58 with low AF, or tight+high fold_post with low PFR</td><td>Opens/steals wider against nits (all nits behind &rarr; +16% open range); tighter postflop range after their raises; bigger fold margin when facing them; smaller river <code>bluff_w</code> (0.08); bluffs more (c-bet 0.88 dry, turn river 0.36/0.30)</td></tr>
+    <tr><td><b>TAG</b> (tight-aggressive)<br>"regular"</td><td>VPIP ~14&ndash;30%, AF &gt; 1.55</td><td>Good hand selection and aggression. Bets for value, c-bets, some bluffs. A solid human archetype.</td><td><code>is_tag</code> (new in v6): 10+ hands, vpip 13&ndash;32% and AF &gt; 1.55, or vpip &lt; 30% with PFR &gt; 14% and AF &gt; 1.35</td><td>Narrows their postflop range after raises (raises are value-heavy); does not treat them as a maniac; keeps normal bluff margin; respects their big bets</td></tr>
+    <tr><td><b>LAG</b> (loose-aggressive)</td><td>VPIP ~30&ndash;45%, PFR ~15&ndash;25%, AF &gt; 2.4</td><td>Plays many hands and bets a lot. Applies pressure with bluffs and semi-bluffs.</td><td>Usually <code>is_maniac</code> when AF &gt; 2.4 and VPIP &ge; 30%</td><td>Wider ranges after raises (more bluffs in range); calls lighter (margin &minus;0.06 and more if river bluffer); more value 3-bets/4-bets; sometimes traps with monsters</td></tr>
+    <tr><td><b>Maniac</b></td><td>Very high AF and PFR, loose</td><td>Hyper-aggressive. Bets and raises almost every spot, bluffs too much.</td><td><code>is_maniac</code>: AF &gt; 2.4 + VPIP &ge; 30%, or PFR &gt; 34% + VPIP &gt; 40%, or high 3-bet rate with VPIP &ge; 28%, or river bluff rate &gt; 42% with VPIP &ge; 30%</td><td>Does not fear their bets: lower call margin; <code>bluff_w</code> = 0.42; slowplays monsters on dry flop/turn 35%; calls more and lets them hang themselves</td></tr>
+    <tr><td><b>Fish</b> (loose-passive)</td><td>VPIP high 30&ndash;50%, PFR low, AF &lt; 1, calls too much</td><td>Plays too many hands, calls too much, rarely raises. Chases draws.</td><td>Partly <code>is_station</code> if loose enough, or <code>is_random_like</code> if very loose and passive</td><td>Big value bets (up to 1.75&times; pot river), thin value on river, no bluffs, wider value 3-bets preflop, cheap raises</td></tr>
+    <tr><td><b>Calling station</b></td><td>VPIP &gt; 48%, AF &lt; 1.05, fold_post &lt; 28%, or folds to c-bet &lt; 25%</td><td>Calls almost everything. Does not fold to bets. Checks and calls with weak hands.</td><td><code>is_station</code>: 8+ hands, loose + low AF + low fold_post, or 5+ fold-to-cbet opps under 0.25 with AF &lt; 1.2, or 10+ hands VPIP &gt; 62% with PFR &lt; 14%</td><td>Largest value sizes; value bets with 51%+ equity on river; never bluffs; value raises bigger; jam threshold slightly lower (0.72)</td></tr>
+    <tr><td><b>Whale</b> (big-bet loose-aggressive)</td><td>Very loose, aggressive, likes overbets</td><td>Overplays hands, bets huge, calls wide. Can donate a lot or hit big hands.</td><td>Usually <code>is_maniac</code> (loose + aggressive)</td><td>Calls more; lets them bluff; values big hands; slowplay on dry boards; in the sparring suite the whale is the biggest loser because it overbets weak hands</td></tr>
+    <tr><td><b>Shark</b> (strong balanced / "GTO-like")</td><td>VPIP ~20&ndash;28%, good PFR, moderate AF, low leaks</td><td>Balanced. Plays position, uses pot odds, mixes value and bluffs, adjusts bet sizes.</td><td>In v6 it often ends up as <code>is_tag</code>, sometimes unlabeled until enough hands are seen</td><td>Bot has fewer exploits against a shark; it narrows ranges normally, respects big bets, and avoids pointless bluffs. The sparring shark is the hardest test opponent.</td></tr>
+    <tr><td><b>Random</b></td><td>Uniform-ish actions; stats between types</td><td>House bot that bets 15% at random and calls 60% randomly.</td><td>Often <code>is_random_like</code> after 12+ hands if very loose and passive</td><td>Wider value bets, no bluff 3-bets, extra call margin discount, no river Bayes weighting</td></tr>
+  </table>
+  <div class="warn"><b>Labels are guesses, not facts.</b> A player type needs 8&ndash;12 hands before the label turns on, and even then a correct label can be wrong for the current session. The smoothing prior and low sample thresholds are a trade-off: faster labels act sooner but mislabel more often. Also note a player can be "tight-aggressive preflop but passive postflop"; the bot's simple rules use one label at a time. This is a real limitation of v6.</div>
+
+  <h2>5.2 How the bot uses the table profile</h2>
+  <p>For multiway pots, <code>_table_profile()</code> counts <code>n_station</code>, <code>n_nit</code>, <code>n_tag</code>, <code>n_maniac</code> among active opponents and averages VPIP and fold-to-cbet. These counts control: wider opens when all players behind are nits, smaller opens when a station is behind, big value sizes when a station is in the hand, no bluffing multiway vs non-stations, and tighter strong-hand rules on scary multiway boards.</p>
+</div>
+
+<!-- ============ CHAPTER 6 ============ -->
+<div class="chapter">
+  <h1>6. Bluffing Mathematics</h1>
+  <p>A <b>bluff</b> is a bet or raise with a hand that is likely behind, hoping the opponent folds. A <b>semi-bluff</b> is a bet with a draw: you can win now if they fold, or improve later if they call. Bluffing is math, not magic. Every bluff buys the pot at a price.</p>
+
+  <h2>6.1 Pure bluff: fold equity and the alpha</h2>
+  <p>Suppose the pot is P and you bet B. Let f be the chance the opponent folds. If they fold you win P. If they call, you lose B (for a pure bluff with no chance to win).</p>
+  <div class="formula">EV(bluff) = f &times; P &minus; (1 &minus; f) &times; B
+
+break-even fold chance ("alpha") = B / (P + B)
+If fold chance &gt; alpha, the bluff makes money.</div>
+  <table>
+    <tr><th>Bet size B</th><th>Alpha = fold chance needed</th><th>Caller's pot odds / equity needed</th><th>Balanced bluffs in betting range</th><th>Bluff : value ratio</th></tr>
+    <tr><td>0.33 &times; pot</td><td>24.8%</td><td>19.9%</td><td>20%</td><td>1 : 4</td></tr>
+    <tr><td>0.50 &times; pot</td><td>33.3%</td><td>25.0%</td><td>25%</td><td>1 : 3</td></tr>
+    <tr><td>0.75 &times; pot</td><td>42.9%</td><td>30.0%</td><td>30%</td><td>3 : 7</td></tr>
+    <tr><td>1.00 &times; pot</td><td>50.0%</td><td>33.3%</td><td>33%</td><td>1 : 2</td></tr>
+    <tr><td>1.50 &times; pot</td><td>60.0%</td><td>37.5%</td><td>37.5%</td><td>3 : 5</td></tr>
+  </table>
+  <p><b>Why the two middle columns differ:</b> the bluff needs the opponent to fold more often than the pot odds they are getting, because the bettor risks B to win P. The caller's pot odds = B / (P + 2B). If the bettor chooses bluffs and value hands in exactly the ratio shown, the caller cannot profit by calling or by folding: that is a <b>balanced</b> range. If the bettor bluffs more than that, a smart caller prints money by calling; if the bettor bluffs less, a smart caller folds every time and prints money by folding.</p>
+  <p><b>Minimum Defense Frequency (MDF)</b> is the other side of the same coin: the fraction of your range you must continue with (call or raise) so that a bluff of size B cannot profit automatically. <code>MDF = 1 &minus; alpha = P / (P + B)</code>. Vs a half-pot bet you must defend 66.7% of your range. Vs a pot-size bet you must defend 50%. Vs a 1.5&times; overbet you must defend only 40%. If someone folds more than 1 &minus; MDF to a given bet size, you can bluff them with any two cards at that size.</p>
+  <div class="figure">
+    <div class="svg-wrap">
+      <svg viewBox="0 0 700 215" xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:180mm;">
+        <g font-family="Segoe UI, Arial" font-size="9">
+          <text x="350" y="16" text-anchor="middle" font-weight="bold" fill="#0d3b3a" font-size="10.5">Bluff math by bet size</text>
+          <rect x="470" y="6" width="9" height="9" rx="2" fill="#e09432"/><text x="483" y="14" fill="#40505c" font-size="8">Fold chance needed (alpha)</text>
+          <rect x="470" y="19" width="9" height="9" rx="2" fill="#3b7db0"/><text x="483" y="27" fill="#40505c" font-size="8">Caller equity / pot odds</text>
+          <rect x="470" y="32" width="9" height="9" rx="2" fill="#1f8a70"/><text x="483" y="40" fill="#40505c" font-size="8">Bluff share of balanced range</text>
+          <g fill="#53636b" font-size="8.2">
+            <text x="18" y="68">0.33 pot</text><text x="18" y="93">0.5 pot</text><text x="18" y="118">0.75 pot</text><text x="18" y="143">1.0 pot</text><text x="18" y="168">1.5 pot</text>
+          </g>
+          <g>
+            <rect x="80" y="56" width="149" height="11" rx="3" fill="#e09432"/><rect x="80" y="69" width="119" height="11" rx="3" fill="#3b7db0"/><rect x="80" y="82" width="119" height="11" rx="3" fill="#1f8a70"/>
+            <rect x="80" y="93" width="200" height="11" rx="3" fill="#e09432"/><rect x="80" y="106" width="150" height="11" rx="3" fill="#3b7db0"/><rect x="80" y="119" width="150" height="11" rx="3" fill="#1f8a70"/>
+            <rect x="80" y="130" width="257" height="11" rx="3" fill="#e09432"/><rect x="80" y="143" width="180" height="11" rx="3" fill="#3b7db0"/><rect x="80" y="156" width="180" height="11" rx="3" fill="#1f8a70"/>
+            <rect x="80" y="167" width="300" height="11" rx="3" fill="#e09432"/><rect x="80" y="180" width="200" height="11" rx="3" fill="#3b7db0"/><rect x="80" y="193" width="200" height="11" rx="3" fill="#1f8a70"/>
+          </g>
+          <g fill="#40505c" font-size="7.6">
+            <text x="235" y="65">24.8%</text><text x="205" y="78">19.9%</text><text x="205" y="91">20%</text>
+            <text x="286" y="102">33.3%</text><text x="236" y="115">25.0%</text><text x="236" y="128">25%</text>
+            <text x="343" y="139">42.9%</text><text x="266" y="152">30.0%</text><text x="266" y="165">30%</text>
+            <text x="386" y="176">50.0%</text><text x="286" y="189">33.3%</text><text x="286" y="202">33%</text>
+          </g>
+        </g>
+      </svg>
+    </div>
+    <figcaption>Figure 6.1 &mdash; Bigger bets need more folds. Orange = fold chance needed (alpha). Blue = caller's pot odds (equity needed to call). Green = bluff fraction in a balanced betting range, which equals the caller's pot odds. Example for 1.5&times; pot: 60% folds needed, caller needs 37.5%, and a balanced range has 37.5% bluffs (3 bluffs per 5 value hands).</figcaption>
+  </div>
+
+  <h2>6.2 Semi-bluff EV</h2>
+  <p>With equity <code>eq</code> when called, the semi-bluff wins the pot when the opponent folds, and wins or loses the final pot when called:</p>
+  <div class="formula">EV(semi-bluff) = f &times; P + (1 &minus; f) &times; [ eq &times; (P + 2B) &minus; B ]</div>
+  <p><b>Example:</b> P = 1,000, B = 500, fold chance f = 0.45, draw equity eq = 0.30. EV = 0.45&times;1000 + 0.55&times;(0.30&times;2000 &minus; 500) = 450 + 55 = <b>+505 chips</b>. Even if the opponent never folds (f = 0), the bet still has EV = 100 chips because 30% equity is above the 25% break-even price (500 / 2000). That is why semi-bluffs are powerful: they win in two ways.</p>
+
+  <h2>6.3 Blockers</h2>
+  <p>A <b>blocker</b> is a card in your hand that makes specific opponent hands less likely, because that card cannot also be in their hand. Example: on a board with three spades (a flush is possible), holding the A&spades; cuts the number of opponent nut-flush combos. This improves a bluff (they have fewer strong hands to call with) and improves a bluff-catch (they have fewer value hands). The bot tracks <code>flush_blocker</code> and adds it to river bluff chance (+0.18) and lowers the call margin slightly (&minus;0.035).</p>
+
+  <h2>6.4 Bluffing rules actually used in v6</h2>
+  <table>
+    <tr><th>Spot</th><th>Rule</th><th>Typical frequency</th><th>How to tune</th></tr>
+    <tr><td>River bluff (checked to, HU)</td><td>Only if not station/random, equity below 0.28, not playing the board. Base 0.16 (0.30 vs nit) + 0.18 flush blocker + 0.08 high board or flush possible; capped at 0.55. Bets 0.70 pot.</td><td>About 16&ndash;30%, higher with blockers</td><td>Raise base vs players with high <code>fold_post_r</code>; set to 0 vs stations; lower vs TAG/shark</td></tr>
+    <tr><td>Turn bluff (checked to, HU)</td><td>Not station/random; preflop raiser or first aggressor; base 0.16 (0.36 vs nit) + 0.10 scary board + 0.12 gutshot/flush blocker; also bet if equity &ge; 0.45. Bets 0.56 pot.</td><td>16&ndash;36%</td><td>Same as river; check <code>nit_spot</code> logic if labels are noisy</td></tr>
+    <tr><td>Flop c-bet</td><td>As preflop raiser, HU, dry board (&lt;0.42 wet): 0.32 pot, frequency 0.88 vs nit, 0.74 in position, 0.52 out of position. Wet board: 0.55 pot with equity &ge; 0.48 or any draw.</td><td>52&ndash;88%</td><td>Higher frequency = more pressure, more variance; lower = more checks</td></tr>
+    <tr><td>Bluff 3-bet preflop</td><td>Suited connector/ace hand sets; 0.36 if opponent <code>fold_to_3bet_r &gt; 0.55</code>, else 0.16; not vs station/random; no callers between</td><td>16&ndash;36% of those hands</td><td>Use against players who fold too many opens to 3-bets</td></tr>
+    <tr><td>Bluff 4-bet</td><td>A5s, A4s, K5s, A3s; 0.28; only if opponent 3-bet rate &gt; 8%; not vs nit/station</td><td>28%</td><td>High variance; keep low</td></tr>
+    <tr><td>Semi-bluff raise / bet</td><td>Strong draws on flop/turn; raise 25% facing a bet (SPR &ge; 1.8), bet with draws in checked-to lines (22&ndash;64% depending on style)</td><td>22&ndash;64%</td><td>Raise with more draws vs players who fold; lower vs stations</td></tr>
+  </table>
+  <div class="tip"><b>Simple rule:</b> bluff the folders, value-bet the callers. If <code>fold_to_cbet_r</code> or <code>fold_post_r</code> is high, bluff more. If the opponent is a station (low fold rate), bluff frequency should be zero and value sizes should be maximal. Never bluff a station just because "they never raise".</div>
+  <div class="warn"><b>Common bluffing errors:</b> (1) bluffing multiway: someone has a hand; the bot halves frequencies or stops. (2) Bluffing the river when your hand has showdown value: if you check you can still win; if you bet and get called by a better hand you lose more. (3) Ignoring blockers. (4) Using a fixed random seed, which repeats the same bluff spots in every match. v6 fixed this by using a random seed. (5) Over-bluffing vs a station: calling stations do not fold, so every bluff is pure loss.</div>
+</div>
+<!-- ============ CHAPTER 7 ============ -->
+<div class="chapter">
+  <h1>7. Hand History, Notes &amp; Logging</h1>
+  <p>The bot already receives a full description of every hand. With one small addition you can write your own notes and read them later. The rule is simple: <b>stdout is for protocol answers only; notes go to stderr</b>. If you print a note to stdout, the engine reads it as an invalid action and your bot checks or folds.</p>
+
+  <h2>7.1 What the engine gives you</h2>
+  <div class="two">
+    <div class="card">
+      <h3>On <code>hand_end</code></h3>
+      <table style="margin-bottom:0">
+        <tr><th>Field</th><th>Meaning</th></tr>
+        <tr><td><code>hand</code></td><td>Hand number</td></tr>
+        <tr><td><code>board</code></td><td>Community cards dealt (0&ndash;5)</td></tr>
+        <tr><td><code>payoffs</code></td><td>Net chips won or lost by seat</td></tr>
+        <tr><td><code>shown</code></td><td>Card strings of players who showed at showdown</td></tr>
+        <tr><td><code>history</code></td><td>List of actions in order</td></tr>
+        <tr><td><code>players</code></td><td>Seat-to-player-ID list (p0..p5)</td></tr>
+      </table>
+      <p class="small" style="margin-bottom:0">Localplay's <code>--log hands.jsonl</code> adds the two hole cards of every seat under <code>hole_cards</code>, plus <code>type: "hand_end"</code>. In the league you only see your own hole cards during play. You see shown cards at showdown.</p>
+    </div>
+    <div class="card">
+      <h3>Each history entry</h3>
+      <pre style="margin:0">{"seat": 4, "street": "preflop",
+ "action": "raise", "amount": 275}
+{"seat": 5, "street": "preflop",
+ "action": "call", "amount": 275}
+{"seat": 4, "street": "flop",
+ "action": "raise", "amount": 294}
+{"seat": 5, "street": "flop",
+ "action": "fold"}
+{"seat": 3, "street": "turn",
+ "action": "check"}</pre>
+      <p class="small" style="margin:0"><code>amount</code> is the total bet on that street for a raise, or the chips paid for a call. <code>street</code> is one of preflop, flop, turn, river. "raise" is also used for the first bet after the flop.</p>
+    </div>
+  </div>
+
+  <h2>7.2 What the bot reconstructs from history (<code>_parse_history</code>)</h2>
+  <table>
+    <tr><th>Parsed field</th><th>Meaning</th><th>Where it is used</th></tr>
+    <tr><td><code>pfa</code></td><td>Preflop aggressor seat (last preflop raiser)</td><td>Who gets continuation bet / c-bet frequency</td></tr>
+    <tr><td><code>prev_aggr</code></td><td>Last aggressor on the previous street</td><td>Turn bluff spot (is hero the first aggressor?)</td></tr>
+    <tr><td><code>cur_bets</code>, <code>last_aggr</code></td><td>Number of raises on this street; seat of last raiser</td><td>Detect a raise; choose the opponent whose stats to use</td></tr>
+    <tr><td><code>hero_bet_cur</code>, <code>hero_was_raised_cur</code></td><td>Hero bet this street; opponent raised after hero's bet</td><td><code>facing_raise</code> flag; value-raise and margin logic</td></tr>
+    <tr><td><code>opp_checked_cur</code>, <code>opp_checked_all_cur</code></td><td>Whether an opponent checked on this street</td><td>Parsed; minor unused flags (candidates for cleanup)</td></tr>
+    <tr><td><code>bet_frac</code></td><td><code>to_call / (pot &minus; to_call)</code>, the bet size as a fraction of the pot before the bet</td><td>River Bayes action type, margin penalties, strong-hand override</td></tr>
+    <tr><td><code>opp_post_raises</code>, <code>opp_post_calls</code></td><td>Per opponent: postflop bets/raises and calls</td><td>Narrow opponent range; detect aggression</td></tr>
+    <tr><td><code>opp_big_bet</code></td><td>Raise add &ge; 72% of pot before the raise</td><td>Range narrowing for big bets</td></tr>
+    <tr><td><code>opp_river_bet</code>, <code>opp_river_raised</code></td><td>Whether each opponent bet or re-raised on the river</td><td>River range narrowing and Bayesian action type</td></tr>
+  </table>
+
+  <h2>7.3 Writing notes to stderr (safe example)</h2>
+  <p>Add this small helper to <code>PokerBot</code> in <code>bot.py</code>. Call it after the equity is computed (inside <code>_act_postflop</code>, right before the return that picks an action) and/or in <code>on_hand_end</code> for a summary line.</p>
+  <pre>import json, sys
+
+def _note(self, tag, **kw):
+    # Notes go to stderr only. Never to stdout.
+    try:
+        print("NOTE " + json.dumps({"tag": tag, **kw}, separators=(",", ":")),
+              file=sys.stderr)
+    except Exception:
+        pass
+
+# Example: inside _act_postflop, after equity is known
+self._note("decision", hand=s.hand, street=s.street, seat=s.seat,
+           pot=s.pot, to_call=s.to_call, eq=round(eq, 3),
+           pot_odds=round(s.to_call / max(1, s.pot + s.to_call), 3),
+           bet_frac=round(hsum["bet_frac"], 2), spr=round(spr, 2),
+           opp_type=("station" if opp_st.is_station else
+                     "nit" if opp_st.is_nit else
+                     "tag" if opp_st.is_tag else
+                     "maniac" if opp_st.is_maniac else "unknown"))</pre>
+  <ul>
+    <li>In v6 there is no routine stderr logging, so the league stderr report stays clean. Add notes only while you are debugging or collecting data, and test them locally first.</li>
+    <li>Keep note lines short and cap them (for example, only river decisions or only hands you lost over 20 BB). Localplay keeps the last 1,500 characters of stderr for display; the league also stores stderr per match.</li>
+    <li>Never print secrets or environment variables. <code>LEAGUE_TOKEN</code> stays only in the workspace <code>.env</code> file and is never written to code, logs, or stdout.</li>
+    <li>For fast bulk analysis, localplay's <code>--log hands.jsonl</code> is better than stderr: it stores every hand with all hole cards and actions.</li>
+  </ul>
+
+  <h2>7.4 A note template for your own review</h2>
+  <table>
+    <tr><th>Field</th><th>What to write</th><th>Example</th></tr>
+    <tr><td>Hand / session</td><td>Hand number and seat</td><td>Match 88, hand 112, BTN</td></tr>
+    <tr><td>Spot</td><td>Street, position, preflop action, opponent type</td><td>Turn, IP, called 3-bet, villain is TAG</td></tr>
+    <tr><td>Our hand / board</td><td>Cards and board texture</td><td>77 on K-5-3-J, paired board, wet 0.3</td></tr>
+    <tr><td>Price</td><td>Pot, to_call, pot odds</td><td>Pot 5,461, call 1,355, odds 19.9%</td></tr>
+    <tr><td>Equity and range</td><td>Simulated equity and range assumption</td><td>Equity 0.31 vs (0&ndash;12%) range</td></tr>
+    <tr><td>Action and result</td><td>What the bot did; what happened</td><td>Called; lost to AQ; caller was strong</td></tr>
+    <tr><td>Lesson tag</td><td>One short label for grouping</td><td><code>turn-overcall</code>, <code>thin-value</code>, <code>bluff-too-often</code>, <code>bad-range</code></td></tr>
+  </table>
+  <p>You can also tag notes in JSON: <code>{"tag":"turn-overcall","street":"turn","cat":1,"facing":"big_bet"}</code>. Later, count how many chips each tag loses. That is how you find the biggest leak instead of guessing.</p>
+
+  <h2>7.5 Finding leaks in a log: a small analysis pattern</h2>
+  <pre>import json, collections
+
+vpip = collections.Counter(); hands = collections.Counter()
+calls = collections.Counter(); folds = collections.Counter()
+big_losses = []
+
+for line in open("hands.jsonl"):
+    h = json.loads(line)
+    ids = h["players"]
+    for e in h["history"]:
+        seat = e["seat"]; pid = ids[seat]; st = e["street"]
+        if st == "preflop" and e["action"] == "call":
+            calls[("pre", pid)] += 1
+        if st != "preflop" and e["action"] == "call":
+            calls[(st, pid)] += 1
+        if st != "preflop" and e["action"] == "fold":
+            folds[(st, pid)] += 1
+    for seat, pay in enumerate(h["payoffs"]):
+        if pay <= -2000:  # lost 20 BB or more
+            big_losses.append((pay, h["hand"], seat, h["hole_cards"][seat],
+                               h["board"], h["shown"]))
+
+for row in sorted(big_losses)[:20]:
+    print(row)</pre>
+  <p>What to look for: a call-to-fold ratio above 2 on the turn or river (the bot is paying off too much); repeated calls with one pair against big bets; bluffs that only happen against bad targets; and spots where the tracker label was wrong. In the real match-88 log the bot called more than it folded on every street (flop 68 calls vs 34 folds, turn 49 vs 13, river 21 vs 17) and lost 1,159 BB in sixteen pots of 20 BB or more. Examples: 55 calling 9,500 on A-J-6-3; 77 check-calling four bets on K-5-3-J-2; T8 calling 9,450 on T-2-3-4; KK raising the flop then losing; AQ 4-betting then calling down for 100 BB. Root causes flagged then: ranges not narrowed by flop/turn bet size, small overbet penalties, player labels appearing too late or conflicting, and the river strong-hand override (which v6 now limits).</p>
+</div>
+
+<!-- ============ CHAPTER 8 ============ -->
+<div class="chapter">
+  <h1>8. Versions v1 to v6 &amp; What Makes v6 Better</h1>
+  <p>Each version folder is kept so that you can compare and fall back. The general story is a steady move from a simple rule bot to a bot that models opponents. <code>mybot/</code> currently holds the same code as v5, and <code>mybot_v6/</code> is the new candidate waiting to be uploaded.</p>
+
+  <div class="figure">
+    <div class="svg-wrap">
+      <svg viewBox="0 0 700 118" xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:182mm;">
+        <defs><marker id="tl" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="#1f8a70"/></marker></defs>
+        <line x1="40" y1="60" x2="660" y2="60" stroke="#1f8a70" stroke-width="2.5" marker-end="url(#tl)"/>
+        <g font-family="Segoe UI, Arial" font-size="9" text-anchor="middle">
+          <circle cx="70" cy="60" r="9" fill="#1f8a70"/><text x="70" y="64" fill="#fff" font-size="8" font-weight="bold">v1</text>
+          <text x="70" y="86" fill="#40505c" font-size="8">basic bot</text>
+          <circle cx="185" cy="60" r="9" fill="#2b8f7a"/><text x="185" y="64" fill="#fff" font-size="8" font-weight="bold">v2</text>
+          <text x="185" y="86" fill="#40505c" font-size="8">ranges + eval</text>
+          <circle cx="300" cy="60" r="9" fill="#3b7db0"/><text x="300" y="64" fill="#fff" font-size="8" font-weight="bold">v3</text>
+          <text x="300" y="86" fill="#40505c" font-size="8">station exploits</text>
+          <text x="300" y="98" fill="#40505c" font-size="7.5">big value sizing</text>
+          <circle cx="420" cy="60" r="9" fill="#3b7db0"/><text x="420" y="64" fill="#fff" font-size="8" font-weight="bold">v4</text>
+          <text x="420" y="86" fill="#40505c" font-size="8">discipline vs</text>
+          <text x="420" y="98" fill="#40505c" font-size="7.5">thinking bots</text>
+          <circle cx="540" cy="60" r="9" fill="#0d3b3a"/><text x="540" y="64" fill="#fff" font-size="8" font-weight="bold">v5</text>
+          <text x="540" y="86" fill="#40505c" font-size="8">combine v3+v4</text>
+          <text x="540" y="98" fill="#40505c" font-size="7.5">more simulations</text>
+          <circle cx="640" cy="60" r="11" fill="#e09432"/><text x="640" y="64" fill="#fff" font-size="8" font-weight="bold">v6</text>
+          <text x="640" y="86" fill="#8a4d0c" font-size="8" font-weight="bold">bug fixes +</text>
+          <text x="640" y="98" fill="#8a4d0c" font-size="7.5">TAG model</text>
+        </g>
+        <g font-family="Segoe UI, Arial" font-size="8" fill="#53636b" text-anchor="middle">
+          <text x="540" y="34">current uploaded</text>
+          <text x="540" y="45">mybot/ and zip</text>
+          <text x="640" y="34">candidate</text>
+          <text x="640" y="45">not uploaded yet</text>
+        </g>
+      </svg>
+    </div>
+    <figcaption>Figure 8.1 &mdash; Version timeline. v1 and v2 are the foundation; v3 and v4 add opposite styles; v5 merges them; v6 fixes correctness bugs found by hand-tracing.</figcaption>
+  </div>
+
+  <h2>8.1 The three bugs from the Antigravity hand trace</h2>
+  <p>Antigravity traced Hand #218 of a v5 match (hero A&clubs; 4&clubs; on board 6&hearts; A&clubs; 9&hearts; A&hearts; J&clubs;) against a <code>house:tight</code> opponent. The trace found the same opponent was labeled both nit and maniac, which broke range narrowing, and then found the river call override ignoring Bayes equity.</p>
+  <table>
+    <tr><th>#</th><th>Symptom in v5</th><th>Root cause</th><th>Fix in v6</th><th>Why it matters</th></tr>
+    <tr><td><b>1</b></td><td>Opponent <code>p2</code> after 218 hands had <code>vpip_r=0.196</code>, <code>pfr_r=0.061</code>, <code>af=3.82</code>. <code>is_nit=True</code> AND <code>is_maniac=True</code>.</td><td>Independent tests: low VPIP triggered nit; high AF triggered maniac. No "tight-aggressive" category existed.</td><td>Added <code>is_tag</code>. <code>is_nit</code> excludes TAG/maniac and requires AF &le; 1.6; <code>is_maniac</code> excludes TAG and requires loose VPIP (&ge; 0.30) or loose PFR; <code>is_station</code> excludes TAG/maniac. All labels mutually exclusive.</td><td>A tight aggressive player is now correctly treated as a TAG, not a loose maniac. Nit-specific and maniac-specific rules no longer fight each other.</td></tr>
+    <tr><td><b>2</b></td><td>After villain raised the turn, <code>narrowed_ranges</code> stayed <code>pre (2.0, 20.4) / post (2.0, 20.4)</code>. The range never shrank.</td><td><code>_narrow_postflop_range()</code> checked <code>is_maniac</code> before <code>is_nit</code>. Because both were true, it took the maniac path and returned the wide range unchanged.</td><td>With exclusive labels, the nit path is reached. Added a dedicated <code>is_tag</code> branch that tightens raises even more than default (e.g. 2 raises &rarr; top 55% of open range capped at 20%; 1 big bet + river bet &rarr; top 68% capped at 28%).</td><td>Opponent raises mean strength. Without narrowing, equity is too high and the bot calls off too much (the 55, 77, T8, AQ leaks in match 88).</td></tr>
+    <tr><td><b>3</b></td><td>River: hero had trips. Villain jammed all-in. Bayesian equity fell from 0.7606 to <b>0.1748</b> (pot odds 0.256). The bot still called because <code>is_strong=True</code> and <code>bet_frac=0.5247 &le; 0.58</code>.</td><td>The strong-hand override returned <code>call()</code> before the pot-odds test. It bypassed the Bayes result on the river.</td><td>New sanity check on the river: if facing a raise and equity &lt; pot odds + 0.02, disable the override; or if equity &lt; pot odds &minus; 0.04, disable it. Then the normal pot-odds + margin test decides.</td><td>Stops blind calls against real value jams. Against the weak <code>house:tight</code> in that one hand it would have folded a winning call, but against a shark or TAG it saves a stack.</td></tr>
+  </table>
+  <p><b>Also changed in v6:</b></p>
+  <ul>
+    <li><b>Random seed:</b> <code>self.rng = random.Random(20261229)</code> became <code>random.Random()</code>. The old fixed seed repeated the same random bluff spots and simulation samples in every session, which a repeated opponent could exploit and which made tests less independent.</li>
+    <li><b>Faster type detection:</b> minimum samples lowered from 10&ndash;12 hands to 8&ndash;10 hands for station, nit, tag, and maniac. The smoothing prior weights are unchanged, so extreme stats still need real evidence, but clear types are found a few hands earlier in a 100-hand session.</li>
+    <li><b>Table profile:</b> added <code>n_tag</code> count for current and future use.</li>
+  </ul>
+
+  <h2>8.2 v5 vs v6 code differences (the important lines)</h2>
+  <div class="two">
+    <div class="card">
+      <h3>v5: overlapping labels + no TAG</h3>
+      <pre style="margin:0">def is_nit(self):
+    return (
+        (self.hands >= 12 and self.vpip_r < 0.22)
+        or (self.fold_to_cbet_opps >= 5 and
+            self.fold_to_cbet_r > 0.58)
+        or (self.hands >= 12 and self.vpip_r < 0.28
+            and self.fold_post_r > 0.48))
+
+def is_maniac(self):
+    return (
+        (self.hands >= 10 and self.af > 2.4)
+        or (self.hands >= 12 and self.pfr_r > 0.34
+            and self.vpip_r > 0.40)
+        ...)</pre>
+    </div>
+    <div class="card">
+      <h3>v6: exclusive labels + TAG</h3>
+      <pre style="margin:0">def is_tag(self):
+    if self.hands < 10: return False
+    if 0.13 <= self.vpip_r < 0.32 and self.af > 1.55:
+        return True
+    if self.vpip_r < 0.30 and self.pfr_r > 0.14
+            and self.af > 1.35:
+        return True
+    return False
+
+def is_nit(self):
+    if self.is_tag or self.is_maniac:
+        return False
+    return (... af <= 1.6 ...)
+
+def is_maniac(self):
+    if self.is_tag:
+        return False
+    return (... vpip_r >= 0.30 ...)</pre>
+    </div>
+  </div>
+
+  <h2>8.3 Test results: v6 vs v5 on the sparring suite</h2>
+  <p>Each row is 1,000 deals &times; 6 seats = <b>6,000 hands</b>. The bot plays one seat; five sparring bots fill the rest (all the same type for single-type tables, or mixed). Score is mbb/hand (1,000 = one big blind per hand).</p>
+  <table>
+    <tr><th>Table</th><th>v5 mbb/hand</th><th>v6 mbb/hand</th><th>v6 &minus; v5</th><th>Winner</th></tr>
+    <tr><td>mixed (all six types)</td><td>+1,173.3</td><td>+1,363.5</td><td>+190.2</td><td>v6</td></tr>
+    <tr><td>nit</td><td>+230.4</td><td>+283.9</td><td>+53.5</td><td>v6</td></tr>
+    <tr><td>tag</td><td>+276.7</td><td>+385.2</td><td>+108.5</td><td>v6</td></tr>
+    <tr><td>lag</td><td>+797.3</td><td>+840.1</td><td>+42.8</td><td>v6</td></tr>
+    <tr><td>fish</td><td>+1,603.4</td><td>+1,511.0</td><td>&minus;92.4</td><td>v5</td></tr>
+    <tr><td>whale</td><td>+2,923.4</td><td>+3,184.8</td><td>+261.4</td><td>v6</td></tr>
+    <tr><td>shark</td><td>+232.3</td><td>+437.4</td><td>+205.1</td><td>v6</td></tr>
+    <tr><td><b>average</b></td><td><b>+1,033.8</b></td><td><b>+1,143.7</b></td><td><b>+109.9</b></td><td><b>v6</b></td></tr>
+  </table>
+  <div class="note"><b>Be honest about noise.</b> v6 won 6 of 7 tables and the average is about +110 mbb/hand higher. But a 6,000-hand table still has an error of a few hundred mbb/hand. The fish row is a real reminder that small differences can flip. The strongest evidence for v6 is logical: the three fixes remove known wrong behavior. The test numbers support the fixes but are not proof by themselves. For confidence, rerun the suite with more deals and several seeds before you upload.</div>
+  <p><b>Quality check:</b> across all 14 suite runs (v6 and v5), timers, invalid moves, and crashes were all <b>0</b>. In a quick 20-deal mixed run, all six seats had 0 invalid actions. v6 produces no error output.</p>
+
+  <h2>8.4 What makes v6 better than previous bots, in one list</h2>
+  <ol>
+    <li><b>Correct opponent labels:</b> TAG exists, and no player is both nit and maniac.</li>
+    <li><b>Ranges now actually narrow</b> against tight raisers on the turn and river, so the bot stops calling big bets with one pair or weak trips.</li>
+    <li><b>River discipline:</b> Bayesian equity now beats the strong-hand override when the price is bad.</li>
+    <li><b>Unpredictable bluffs:</b> random seed removes repeated identical bluff patterns.</li>
+    <li><b>Earlier reads:</b> 8&ndash;10 hand minimums instead of 10&ndash;12 mean the bot adapts earlier within a 100-hand session.</li>
+    <li><b>Same speed and safety:</b> no new dependencies, same simulation budget, same stderr-only debug rule, still far inside the time bank.</li>
+  </ol>
+  <p><b>Still open (candidate work for v7):</b> use bet-size-weighted ranges on flop and turn too (currently only the river uses Bayesian weights); persist tracker stats across sessions in a safe way; add start-hand logic for full-house board plays; add automated unit tests for the evaluator; remove unused <code>opp_checked_cur</code>/<code>opp_checked_all_cur</code> fields; consider a sharper preflop hand ordering for 3-bet bluff sets.</p>
+</div>
+
+<!-- ============ CHAPTER 9 ============ -->
+<div class="chapter">
+  <h1>9. The Sparring Suite &amp; Testing</h1>
+  <p>The built-in house bots (tight, calling station, random) are weak. A bot can beat them while still having big leaks. The sparring suite adds six stronger opponents so you can test against different strategies before you upload.</p>
+
+  <h2>9.1 How localplay works</h2>
+  <ul>
+    <li><code>python localplay.py mybot_v6 --deals 500</code>: your bot in seat 0 plus five house bots, 500 deals &times; 6 seats = 3,000 hands.</li>
+    <li><code>python localplay.py mybot_v6 --sparring --deals 300</code>: five sparring bots in different styles fill the other seats.</li>
+    <li><code>python localplay.py mybot_v6 --sparring-type shark --deals 300</code>: five sharks.</li>
+    <li><code>python sparring/run_suite.py mybot_v6 500</code>: runs the mixed table, then all six types, and prints one summary table.</li>
+    <li><code>--seed N</code> makes a run repeatable. <code>--log hands.jsonl</code> saves every hand for analysis.</li>
+  </ul>
+  <p>House bot styles: <b>tight</b> (raises strong pairs/faces, calls medium up to 4 BB), <b>call</b> (always calls, never folds unless forced), <b>random</b> (15% random raise, 60% random call, otherwise check/fold). The sparring bots are in-process like the house bots, so they are fast (a full 6,000-hand table takes about 6&ndash;14 seconds on this machine).</p>
+
+  <h2>9.2 The six sparring personalities</h2>
+  <table>
+    <tr><th>Style</th><th>Open %</th><th>Call % vs open</th><th>3-bet %</th><th>Call threshold vs bets</th><th>Bluff factor</th><th>Behaviour summary</th></tr>
+    <tr><td><b>nit</b></td><td>13</td><td>8</td><td>3.0</td><td>0.30</td><td>0.03</td><td>Tightest; only value bets, folds most marginal spots</td></tr>
+    <tr><td><b>tag</b></td><td>21</td><td>15</td><td>5.5</td><td>0.36</td><td>0.14</td><td>Position-aware tight-aggressive; c-bets 62%; solid</td></tr>
+    <tr><td><b>lag</b></td><td>34</td><td>23</td><td>10.0</td><td>0.42</td><td>0.32</td><td>Wide and aggressive; c-bets 75%; bluffs a lot</td></tr>
+    <tr><td><b>fish</b></td><td>16 (limps)</td><td>42</td><td>2.0</td><td>0.58</td><td>0.03</td><td>Loose-passive; calls almost anything; rarely raises</td></tr>
+    <tr><td><b>whale</b></td><td>55</td><td>55</td><td>18.0</td><td>0.52</td><td>0.45</td><td>Hyper loose; overbets; random stabs; big swings</td></tr>
+    <tr><td><b>shark</b></td><td>23</td><td>16</td><td>6.5</td><td>0.38</td><td>0.22</td><td>Balanced; reads bet sizes (calls small bets wider, respects big bets); position-aware; c-bets selectively</td></tr>
+  </table>
+  <p class="small">Full profiles (bet sizing, c-bet frequency, value/raise thresholds) are in <code>sparring/sparring.py</code> under <code>PROFILES</code>. Raising a style's <code>open_pct</code> makes it looser; raising <code>call_thr</code> makes it a calling station; raising <code>bluff</code> makes it bluffier; raising <code>aggr</code> increases bets, raises, and semi-bluffs. You can add a new style by copying one profile and editing the numbers.</p>
+  <table>
+    <tr><th>Sanity check that the suite is tougher</th><th>Starter bot + house bots (300 deals)</th><th>Starter bot + sparring mixed (300 deals)</th></tr>
+    <tr><td>Score</td><td>+9,441.0 mbb/hand</td><td>+1,117.1 mbb/hand</td></tr>
+    <tr><td>Meaning</td><td>House bots give away huge value</td><td>Sparring bots (shark +1,487, LAG +1,433, TAG +1,288) take most of the profit; one beginner bot cannot farm them</td></tr>
+  </table>
+
+  <h2>9.3 How to read test scores correctly</h2>
+  <ul>
+    <li><b>Hands, not deals:</b> 300 deals = 1,800 hands. Always report hands.</li>
+    <li><b>mbb/hand:</b> +1,000 mbb/hand = +1 BB per hand = +100 chips per hand at blinds 50/100.</li>
+    <li><b>Noise:</b> per-hand results have a large spread. A table's score can move by hundreds of mbb/hand just from luck. The same bot run with two different seeds will not repeat the same score.</li>
+    <li><b>Compare on many tables and seeds:</b> keep a change only if it helps on average over several runs and does not create a clear new leak (for example, better vs fish but much worse vs shark).</li>
+    <li><b>Watch all counters:</b> timeouts, invalid moves, crashes should stay at 0. stderr should stay clean in production.</li>
+    <li><b>Keep versions:</b> copy the best bot folder before each experiment. The league's rule of thumb from the original task: accept a change only if it scores better over at least 500 deals (that is at least 3,000 hands in localplay, and even that is only a first filter).</li>
+  </ul>
+  <p><b>Typical score shape:</b> a good exploitative bot should beat bad players (station, fish, whale) by a lot, beat nits steadily, and beat tags/sharks by less. On the mixed table v6 averages about +1.36 BB per hand. On the league leaderboard the top teams are around +1,875 mbb/hand on real lines, where opponents are much stronger than house bots and results include all six seats.</p>
+</div>
+
+<!-- ============ CHAPTER 10 ============ -->
+<div class="chapter">
+  <h1>10. Extra Things to Know</h1>
+
+  <h2>10.1 GTO versus exploitative play</h2>
+  <div class="two">
+    <div class="card">
+      <h3>GTO (Game Theory Optimal)</h3>
+      <p class="tight" style="margin-bottom:0">A balanced strategy that cannot be exploited by any opponent. It mixes actions (for example, betting some hands 70% of the time and checking 30%). It cares about ranges and board textures, not guesses about one player. A "solver" is software that computes these strategies. The bot is <b>not</b> a solver; it uses hand-made rules and a few mixed frequencies.</p>
+    </div>
+    <div class="card">
+      <h3>Exploitative play</h3>
+      <p class="tight" style="margin-bottom:0">Adjusting to beat a specific opponent's leaks: value bet stations huge, never bluff them, bluff nits, call maniacs down. This wins more against weak pools but can be punished by a strong player who notices the pattern. Our bot is mostly exploitative. v6 adds more careful rules against TAG and shark types so it does not over-exploit.</p>
+    </div>
+  </div>
+
+  <h2>10.2 More poker concepts the bot uses (and a few it does not)</h2>
+  <table>
+    <tr><th>Term</th><th>Full form / meaning</th><th>How it appears in the bot or matters</th></tr>
+    <tr><td><b>Range</b></td><td>The set of hands an opponent can hold</td><td><code>get_range_combos(low, high)</code>; narrowed after postflop actions</td></tr>
+    <tr><td><b>Combos</b></td><td>Specific two-card holdings (1,326 total)</td><td>Ranges are lists of (card1, card2) integers. Dead cards (hero + board) are removed</td></tr>
+    <tr><td><b>Range advantage</b></td><td>Whose range is stronger on a given board</td><td>Approximated by equity; bot uses wetness and equity thresholds instead of explicit range advantage</td></tr>
+    <tr><td><b>Nut advantage</b></td><td>Who has the strongest possible hands on a board</td><td>Monster detection and river Bayes weights capture part of this</td></tr>
+    <tr><td><b>Polarized bet</b></td><td>A big bet with either very strong hands or bluffs (no medium hands)</td><td>Bot's 1.2&times; and 1.75&times; river value bets, 0.70 pot river bluffs</td></tr>
+    <tr><td><b>Merged / linear bet</b></td><td>A small or medium bet with many medium-strong hands</td><td>0.32 pot dry flop c-bets, 0.35 river thin value</td></tr>
+    <tr><td><b>Thin value</b></td><td>Betting a decent but not huge hand hoping a worse hand calls</td><td>River thin value with equity &ge; 0.51 vs station (bigger) and &ge; 0.63 HU (small)</td></tr>
+    <tr><td><b>Showdown value</b></td><td>The hand can win if checked to the end</td><td>Bot checks river medium hands instead of turning them into bluffs</td></tr>
+    <tr><td><b>Capped range</b></td><td>A range that cannot contain the strongest hands</td><td>A river check lowers tier-3 weight to 0.28</td></tr>
+    <tr><td><b>Floating</b></td><td>Calling a bet with a weak hand to take the pot later</td><td>Not explicitly modeled; implied odds draw logic is similar</td></tr>
+    <tr><td><b>Probe / donk bet</b></td><td>Betting into the previous street's aggressor</td><td>Bot has no special donk-bet logic; generic checked-to rules apply</td></tr>
+    <tr><td><b>Check-raise</b></td><td>Checking then raising after an opponent bets</td><td>Handled by <code>_postflop_facing_bet</code> when <code>hero_was_raised_cur</code> or raises occur</td></tr>
+    <tr><td><b>Barrel</b></td><td>Betting again on the next street</td><td>Turn bluff logic requires being the previous aggressor and uses 0.56 pot</td></tr>
+    <tr><td><b>Equity realization</b></td><td>How much of your raw equity you actually win (position, playability)</td><td>Bot approximates with position-aware ranges and implied odds; not explicitly measured</td></tr>
+    <tr><td><b>ICM</b></td><td>Independent Chip Model, used in tournaments</td><td>Not relevant here: chips reset every hand and there are no payouts for surviving</td></tr>
+    <tr><td><b>Rake</b></td><td>Casino fee taken from pots</td><td>No rake in this league; pot math is pure</td></tr>
+    <tr><td><b>Nash equilibrium</b></td><td>A stable strategy pair where neither side can improve by changing alone</td><td>Theory behind GTO; not computed by the bot</td></tr>
+  </table>
+
+  <h2>10.3 Tuning cheat-sheet</h2>
+  <table>
+    <tr><th>Problem you see in logs or scores</th><th>Likely cause</th><th>First knobs to try (change one at a time)</th></tr>
+    <tr><td>Too loose preflop; too many dominated hands</td><td>Open/call ranges too wide</td><td>Lower <code>RFI_PCT</code>; lower <code>call_pct</code> values (24 IP / 15.5 OOP); narrow <code>SPECULATIVE_CALL</code></td></tr>
+    <tr><td>Too tight; folds too much to opens</td><td>Ranges too narrow</td><td>Raise <code>RFI_PCT</code> and <code>call_pct</code>; widen <code>BB_DEFEND_EXTRA</code></td></tr>
+    <tr><td>Folds too much to bets; gets bluffed</td><td>Margins too high / river weights too low / strong override too narrow</td><td>Lower base margin and nit/big-bet penalties; raise <code>bluff_w</code>; raise the strong-hand override bet fraction (0.58)</td></tr>
+    <tr><td>Calls off too much; pays off big bets</td><td>Margins too low, ranges too wide, Bayes disabled or wrong</td><td>Raise margins and big-bet penalties; fix tracker labels; lower <code>bluff_w</code>; lower the strong override bet fraction; make sure TAG/nit narrowing works</td></tr>
+    <tr><td>Not value betting enough / too passive</td><td>Equity thresholds too high; bet sizes too small</td><td>Lower eq thresholds (0.86, 0.72, 0.63, 0.51); increase value sizes; lower <code>value_thr</code> in sparring profiles</td></tr>
+    <tr><td>Bluffs too often; loses big pots</td><td>Bluff frequencies too high; bluffing stations or multiway</td><td>Lower river and turn bluff bases; lower c-bet frequency OOP; check <code>is_station</code> detection; remove bluff hand sets</td></tr>
+    <tr><td>Never bluffs; opponents fold to value</td><td>Bluff chance too low; wrong blocker logic</td><td>Raise river/turn bluff base vs nits; add blocker bonus; check <code>bet_frac</code> thresholds for "big bet"</td></tr>
+    <tr><td>Decisions too slow; timeouts</td><td>Too many simulations or slow logging</td><td>Lower <code>_sim_budget</code> values (420 &rarr; 280); check stderr volume; profile <code>eval_fast</code></td></tr>
+    <tr><td>Misreads opponents</td><td>Labels need more/less data; prior too strong/weak</td><td>Adjust hands minimums and prior weights in <code>tracker.py</code>; log stats to stderr; add more sparring styles</td></tr>
+  </table>
+  <div class="tip"><b>Change one thing at a time.</b> Keep a note of the old value, the new value, the date, and the test scores. Run at least 500 deals (3,000 hands) across the mixed table and one or two key single-type tables, with two different seeds. Accept a change only if it helps consistently and does not break a known strength. Keep a copy of the previous bot folder so you can always roll back.</div>
+
+  <h2>10.4 Known limitations and ideas for v7</h2>
+  <ul>
+    <li><b>Flop and turn ranges ignore bet sizes.</b> Only the river uses Bayesian weights. A 1&times; pot turn bet and a 0.3&times; pot turn bet narrow the range the same way (only via the raise-count rules). Adding weighted flop/turn ranges would improve big-bet folds.</li>
+    <li><b>Tracker resets every session.</b> In a 100-hand session type labels need 8&ndash;12 hands. Saving stats across sessions is possible with a file in <code>/tmp</code>, but seat IDs p0..p5 may be assigned to different players in later sessions, so persistence is risky unless IDs really follow the same opponent. Test carefully before using it.</li>
+    <li><b>Multiway equity is approximate</b> (independent opponent range sampling).</li>
+    <li><b>Player types are coarse.</b> One label per opponent cannot express "tight preflop, passive flop, bluffy river". River bluff rate helps but only on the river.</li>
+    <li><b>River weights are handcrafted, not learned.</b> They are reasonable, but can be tuned with actual log data.</li>
+    <li><b>Small code cleanups:</b> unused <code>opp_checked_cur</code>, <code>opp_checked_all_cur</code>; unused counters <code>big_bet_calls</code>, <code>total_bet_frac</code>; unused <code>wsd_wins</code> in rules. They do not hurt correctness.</li>
+    <li><b>Testing gap:</b> there is no unit test file for the hand evaluator. A small test comparing <code>eval_fast</code> with the evaluator in <code>localplay.py</code> over random hands would be valuable.</li>
+  </ul>
+
+  <h2>10.5 Upload checklist (from the league task)</h2>
+  <ul>
+    <li>Zip must have <code>bot.py</code> at the top level. Include the supporting files (<code>pokerbot.py</code>, <code>ranges.py</code>, <code>tracker.py</code>, <code>eval_fast.py</code>) next to it.</li>
+    <li>Allowed libraries: Python standard library, numpy, pokerkit. v6 uses only the standard library.</li>
+    <li>Keep decisions fast; debug output goes to stderr only; never write notes to stdout.</li>
+    <li>Never print, commit, or log <code>LEAGUE_TOKEN</code>. It lives only in the workspace <code>.env</code> file.</li>
+    <li>Test locally first. Current status: submission #71 (v5 code in <code>mybot.zip</code>) is active. <b>v6 is not uploaded yet.</b> Team "All in on a high card" was rank 21 of 31 with +77.4 mbb/hand over 6,000 hands in one league night (95% interval about &plusmn;432).</li>
+  </ul>
+
+  <h2>10.6 Glossary of short forms and jargon</h2>
+  <div class="three">
+    <div class="card" style="padding:2.4mm 3mm;font-size:7.7pt;line-height:1.38;">
+      <b>VPIP</b> Voluntarily Put money In Pot<br>
+      <b>PFR</b> PreFlop Raise<br>
+      <b>AF</b> Aggression Factor<br>
+      <b>RFI</b> Raise First In<br>
+      <b>3-bet</b> second preflop raise<br>
+      <b>4-bet</b> third preflop raise<br>
+      <b>C-bet</b> Continuation Bet<br>
+      <b>WTSD</b> Went To ShowDown<br>
+      <b>W$SD</b> Won money at ShowDown<br>
+      <b>SB / BB</b> Small Blind / Big Blind<br>
+      <b>UTG</b> Under The Gun<br>
+      <b>HJ</b> Hijack<br>
+      <b>CO</b> Cutoff<br>
+      <b>BTN</b> Button (Dealer)
+    </div>
+    <div class="card" style="padding:2.4mm 3mm;font-size:7.7pt;line-height:1.38;">
+      <b>HU</b> Heads-Up (two players)<br>
+      <b>IP / OOP</b> In Position / Out Of Position<br>
+      <b>SPR</b> Stack-to-Pot Ratio<br>
+      <b>EV</b> Expected Value<br>
+      <b>MC</b> Monte Carlo simulation<br>
+      <b>MDF</b> Minimum Defense Frequency<br>
+      <b>GTO</b> Game Theory Optimal<br>
+      <b>FD</b> Flush Draw<br>
+      <b>OESD</b> Open-Ended Straight Draw<br>
+      <b>GS / gutshot</b> one-card straight draw<br>
+      <b>BDFD / BDSD</b> Backdoor Flush / Straight Draw<br>
+      <b>TP / TK</b> Top Pair / Top Kicker<br>
+      <b>mbb/hand</b> milli-big-blinds per hand<br>
+      <b>Range</b> set of possible hands<br>
+      <b>Combo</b> one specific two-card hand
+    </div>
+    <div class="card" style="padding:2.4mm 3mm;font-size:7.7pt;line-height:1.38;">
+      <b>Equity</b> chance to win the pot<br>
+      <b>Pot odds</b> price of a call<br>
+      <b>Alpha</b> fold chance needed for a bluff<br>
+      <b>Blocker</b> card that removes opponent hands<br>
+      <b>Polarized</b> strong or bluff, nothing medium<br>
+      <b>Merged</b> many medium-strong hands<br>
+      <b>Thin value</b> betting a medium hand for value<br>
+      <b>Bayes</b> updating a guess with evidence<br>
+      <b>Prior</b> starting guess before evidence<br>
+      <b>Shrinkage</b> pulling small samples to the average<br>
+      <b>Variance</b> natural size of result swings<br>
+      <b>CI</b> Confidence Interval (range of luck)<br>
+      <b>Stdout / Stderr</b> normal output / error output<br>
+      <b>JSON / JSONL</b> text data format / one JSON per line
+    </div>
+  </div>
+  <div class="key" style="margin-top:3mm;">
+    <b>The 30-second version:</b> Find the opponent's type with smoothed counts. Guess their range from preflop actions and narrow it with postflop raises. Compute your equity against that range. Compare equity to pot odds plus a safety margin. Bet big for value against callers, bluff the folders with blockers, and respect raises from tight players. Test every change against strong, varied opponents, and never trust a small sample.
+  </div>
+</div>
+</body>
+</html>
