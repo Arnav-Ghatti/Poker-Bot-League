@@ -957,7 +957,7 @@ class PokerBot(Bot):
                 strong_override = False
         if strong_override:
             return call()
-        if eq >= 0.42 and spr <= 0.45:
+        if eq >= 0.42 and spr <= 0.45 and (is_monster or eq >= pot_odds + 0.15):
             return call()
 
         if st == "river" and hinfo["playing_board"] and bet_frac >= 0.35:
@@ -965,6 +965,9 @@ class PokerBot(Bot):
 
         # v22: on paired boards, fold non-strong hands to big bets
         if binfo.get("paired") and not is_strong and bet_frac >= 0.50 and eq < pot_odds + 0.15:
+            return check() if s.can_check else fold()
+        # v24: fold non-monster hands to huge bets unless equity is far above
+        if bet_frac >= 1.50 and not is_monster and eq < pot_odds + 0.20:
             return check() if s.can_check else fold()
         # v15: with one pair, fold to a big bet unless equity is far above the line
         if cat <= 1 and bet_frac >= 1.00 and eq < pot_odds + 0.20:
