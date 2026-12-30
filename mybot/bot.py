@@ -409,10 +409,10 @@ class PokerBot(Bot):
             raise_bb = last_raise_amt / bb
             pot_odds = s.to_call / max(1, s.pot + s.to_call)
 
-            val_3b = hk in THREE_BET_VALUE or pct <= 6.5
+            val_3b = hk in THREE_BET_VALUE or (pct <= 6.5 and raise_bb < 7.0)
             if raiser_st.is_nit and hk in ("TT", "AQs"):
                 val_3b = False
-            if (raiser_st.is_station or raiser_st.is_maniac) and (pct <= 13.0 or hk in ("AQo", "AJs", "KQs")):
+            if (raiser_st.is_station or raiser_st.is_maniac) and raise_bb < 7.0 and (pct <= 13.0 or hk in ("AQo", "AJs", "KQs")):
                 val_3b = True
 
             bluff_3b = False
@@ -437,7 +437,9 @@ class PokerBot(Bot):
                 return self._safe_raise(s, target)
 
             if raise_bb >= 7.0:
-                if pct <= 13.0 or (hk in ("77", "88", "99", "AJs", "KQs") and raise_bb <= 12.0):
+                # v9: only true premiums (or a top-5% hand vs a 12bb-or-less open)
+                # call an all-in sized open; KQo/KJs/AJo no longer qualify.
+                if hk in ("AA", "KK", "QQ", "AKs", "AKo") or (pct <= 5.0 and raise_bb <= 12.0):
                     return call()
                 return fold()
 
@@ -503,7 +505,7 @@ class PokerBot(Bot):
                 return call()
             if s.to_call <= 8 * bb and pct <= 22.0 and pot_odds <= 0.34:
                 return call()
-            if pct <= 3.5:
+            if pct <= 2.0:
                 return call()
             return fold()
 
