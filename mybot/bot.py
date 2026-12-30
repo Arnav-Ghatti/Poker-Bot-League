@@ -893,11 +893,6 @@ class PokerBot(Bot):
             margin = 0.07 if hu else 0.10
         if not hu:
             margin += 0.05 * min(2, n_opp - 1)
-        # v14: one-pair hands get a negative margin (tighter), especially vs big bets
-        if cat <= 1:
-            margin = min(margin, -0.02)
-            if bet_frac >= 0.60:
-                margin -= 0.04
         if facing_raise:
             margin += 0.065
         if bet_frac >= 0.90:
@@ -918,6 +913,11 @@ class PokerBot(Bot):
 
         if st == "river" and hinfo["flush_blocker"] and eq >= pot_odds - 0.02:
             margin -= 0.035
+        # v16: one-pair hands get a negative margin (applied last)
+        if cat <= 1:
+            margin = min(margin, -0.02)
+            if bet_frac >= 0.60:
+                margin -= 0.04
 
         implied_disc = 0.0
         if cat <= 1:
@@ -951,10 +951,10 @@ class PokerBot(Bot):
         if st == "river" and hinfo["playing_board"] and bet_frac >= 0.35:
             return fold() if not s.can_check else check()
 
-        # v15: with one pair, fold to a big bet unless equity is far above the line
-        if cat <= 1 and bet_frac >= 1.00 and eq < pot_odds + 0.20:
+        # v16: with one pair, fold to a big bet unless equity is very far above the line
+        if cat <= 1 and bet_frac >= 1.00 and eq < pot_odds + 0.40:
             return check() if s.can_check else fold()
-        if cat <= 1 and bet_frac >= 0.60 and eq < pot_odds + 0.12:
+        if cat <= 1 and bet_frac >= 0.60 and eq < pot_odds + 0.20:
             return check() if s.can_check else fold()
 
         if eq >= pot_odds + margin - implied_disc:
