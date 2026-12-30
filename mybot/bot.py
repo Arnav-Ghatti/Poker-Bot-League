@@ -582,6 +582,9 @@ class PokerBot(Bot):
         # Risk-averse: on paired boards without a strong made hand, discount equity
         if binfo.get("paired") and not (hinfo.get("is_set") or hinfo.get("is_trips") or hinfo.get("is_two_pair")):
             eq = eq * 0.85
+        # Risk-averse: on wet boards (flush/straight possible) without trips/set, discount equity
+        if (binfo.get("flush_possible") or binfo.get("four_straight")) and not (hinfo.get("is_set") or hinfo.get("is_trips")):
+            eq = eq * 0.90
         facing = s.to_call > 0
         if facing:
             teacher_action = self._postflop_facing_bet(
