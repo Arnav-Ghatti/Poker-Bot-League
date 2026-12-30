@@ -860,6 +860,9 @@ class PokerBot(Bot):
             or (hinfo["is_top_pair"] and hinfo["tp_kicker"] >= 10)
             or hinfo["is_trips"]
         )
+        # v26: risk-averse equity for non-monster hands facing huge bets
+        if bet_frac >= 1.50 and not is_monster:
+            eq = eq * 0.70
 
         # ---------- RAISING FOR VALUE ----------
         if s.can_raise:
@@ -930,7 +933,7 @@ class PokerBot(Bot):
         # paired board: be more cautious when we don't have a strong hand
         if binfo.get("paired") and not is_strong:
             margin += 0.10
-        # v25: huge bets with non-monster hands need much more equity
+        # v26: huge bets with non-monster hands need much more equity
         if bet_frac >= 1.50 and not is_monster:
             margin += 0.25
 
