@@ -930,6 +930,9 @@ class PokerBot(Bot):
         # paired board: be more cautious when we don't have a strong hand
         if binfo.get("paired") and not is_strong:
             margin += 0.10
+        # v25: huge bets with non-monster hands need much more equity
+        if bet_frac >= 1.50 and not is_monster:
+            margin += 0.25
 
         implied_disc = 0.0
         if cat <= 1:
@@ -957,7 +960,7 @@ class PokerBot(Bot):
                 strong_override = False
         if strong_override:
             return call()
-        if eq >= 0.42 and spr <= 0.45 and (is_monster or eq >= pot_odds + 0.15):
+        if eq >= 0.42 and spr <= 0.45 and (is_monster or eq >= pot_odds + 0.30):
             return call()
 
         if st == "river" and hinfo["playing_board"] and bet_frac >= 0.35:
