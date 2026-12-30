@@ -1,12 +1,11 @@
-"""Competitive 6-max NLHE bot for the College Poker Bot League.
+"""Competitive 6-max NLHE bot (v3) for the College Poker Bot League.
 
-Features:
-- Ultra-fast bitwise 5/6/7-card hand evaluator + exact HU river equity
-- Position-aware 6-max 100bb preflop ranges (RFI, iso, 3-bet, 4-bet, BB defense)
-- Dynamic range-weighted Monte Carlo equity (never assumes uniform random opponents)
-- Bayesian per-opponent profiling within each 100-hand session (nit/station/maniac/random)
-- Board-texture-aware c-betting, semi-bluffing, thin value betting, overbets, river bluffing
-- Time-bank guardian so the bot never times out or runs out of its 10s session bank
+Upgrades over v2:
+- Accurate running pot reconstruction across all streets in history
+- Bayesian likelihood-weighted exact river equity (handles polarized bets/raises & capped checks!)
+- Stronger station exploitation (bigger value sizing, zero bluffs, thinner river value)
+- Tighter OOP cold-calling preflop vs strong early opens; sharper nit/maniac adjustments
+- Better multiway pot discipline & turn/river bet sizing
 """
 from __future__ import annotations
 
@@ -17,7 +16,7 @@ from eval_fast import (
     analyze_board,
     analyze_hand,
     range_equity_mc,
-    river_exact_equity,
+    river_weighted_equity,
     to_ints,
 )
 from pokerbot import Bot, State, all_in, call, check, fold, raise_to, run
@@ -40,7 +39,7 @@ from tracker import OppStats, PlayerTracker
 
 
 def _safe_int(val: float) -> int:
-    if val != val:  # NaN guard
+    if val != val:
         return 0
     return int(round(val))
 
@@ -55,8 +54,6 @@ class PokerBot(Bot):
         self.tracker = PlayerTracker(bb=100)
         self.my_id: str | None = None
         self.hands_total = 100
-        self._hand_start_tb = 10_000
-        self._aggr_streets: set[str] = set()
 
     def on_start(self, info: dict) -> None:
         self.bb = int(info.get("big_blind", 100))
@@ -69,7 +66,7 @@ class PokerBot(Bot):
         self.tracker.my_id = self.my_id
 
     def on_hand_start(self, hand: dict) -> None:
-        self._aggr_streets = set()
+        pass
 
     def on_hand_end(self, result: dict) -> None:
         try:
@@ -90,14 +87,12 @@ class PokerBot(Bot):
             return raise_to(hi)
         return raise_to(amt)
 
-    def _bet_pot_frac(self, s: State, frac: float) -> dict:
-        """Bet/raise by `frac` of the pot (or pot after calling)."""
+    def _bet_pot_frac(self, s: State, frac: float, jam_thresh: float = 0.72) -> dict:
         if not s.can_raise:
             return check() if s.can_check else call()
         eff_pot = s.pot + s.to_call
         target = s.my_bet + s.to_call + eff_pot * frac
-        # If target commits >= 72% of remaining stack, just jam for max fold equity
-        if target >= s.my_bet + s.my_stack * 0.72:
+        if target >= s.my_bet + s.my_stack * jam_thresh:
             return raise_to(s.max_raise)
         return self._safe_raise(s, target)
 
@@ -117,7 +112,6 @@ class PokerBot(Bot):
     def _sim_budget(self, s: State) -> int:
         tb = s.get("time_bank_ms", 10_000)
         hands_left = max(1, self.hands_total - s.hand)
-        # Budget per remaining hand with huge safety cushion
         if tb < 900:
             return 28
         if tb < 2000:
@@ -131,63 +125,99 @@ class PokerBot(Bot):
             return 180
         return 260
 
-    def _preflop_aggressor(self, history: list[dict]) -> int:
+    def _parse_history(self, s: State) -> dict:
+        """Reconstruct exact running pot and per-opponent postflop actions across all streets."""
+        n = self.n
+        pot = self.sb + self.bb
+        street_bets = [0] * n
+        if n >= 2:
+            street_bets[0] = self.sb
+            street_bets[1] = self.bb
+        cur_street = "preflop"
         pfa = -1
-        for h in history:
-            if h["street"] != "preflop":
-                break
-            if h["action"] == "raise":
-                pfa = h["seat"]
-        return pfa
+        prev_street_aggr = -1
+        opp_post_raises = [0] * n
+        opp_post_calls = [0] * n
+        opp_big_bet = [False] * n
+        opp_river_bet = [False] * n
+        opp_river_raised = [False] * n
 
-    def _street_info(self, s: State) -> dict:
-        """Summarize action on the current street."""
-        st = s.street
-        bets = 0
+        # Current street summary
+        cur_bets = 0
         last_aggr = -1
-        hero_bet_street = False
-        hero_was_raised = False
-        opp_checked = False
-        opp_called_prev_bet = False
-        street_pot_start = s.pot - sum(s.bets)
+        hero_bet_cur = False
+        hero_was_raised_cur = False
+        opp_checked_cur = False
+        opp_checked_all_cur = True
+        last_street_aggr = {"preflop": -1, "flop": -1, "turn": -1, "river": -1}
+
         for h in s.history:
-            if h["street"] != st:
-                continue
-            act = h["action"]
+            st = h["street"]
             seat = h["seat"]
-            if act == "raise":
-                bets += 1
-                last_aggr = seat
-                if seat == s.seat:
-                    hero_bet_street = True
-                elif hero_bet_street:
-                    hero_was_raised = True
-            elif act == "check" and seat != s.seat:
-                opp_checked = True
-            elif act == "call" and seat != s.seat and bets >= 1:
-                opp_called_prev_bet = True
-        eff_pot = max(self.bb, s.pot)
-        # Facing bet fraction of pot before that bet
+            act = h["action"]
+            if st != cur_street:
+                cur_street = st
+                street_bets = [0] * n
+
+            if act == "call":
+                amt = h.get("amount", 0)
+                if amt > 0:
+                    street_bets[seat] += amt
+                    pot += amt
+                if st != "preflop":
+                    opp_post_calls[seat] += 1
+            elif act == "raise":
+                target = h.get("amount", street_bets[seat])
+                add = max(0, target - street_bets[seat])
+                pot_before = max(self.bb, pot)
+                street_bets[seat] = target
+                pot += add
+                last_street_aggr[st] = seat
+                if st == "preflop":
+                    pfa = seat
+                else:
+                    opp_post_raises[seat] += 1
+                    if add >= 0.72 * pot_before:
+                        opp_big_bet[seat] = True
+                    if st == "river":
+                        if opp_river_bet[seat] or (st == s.street and cur_bets >= 1):
+                            opp_river_raised[seat] = True
+                        opp_river_bet[seat] = True
+                if st == s.street:
+                    cur_bets += 1
+                    last_aggr = seat
+                    opp_checked_all_cur = False
+                    if seat == s.seat:
+                        hero_bet_cur = True
+                    elif hero_bet_cur:
+                        hero_was_raised_cur = True
+            elif act == "check" and st == s.street and seat != s.seat:
+                opp_checked_cur = True
+
+        if s.street == "turn":
+            prev_street_aggr = last_street_aggr["flop"]
+        elif s.street == "river":
+            prev_street_aggr = last_street_aggr["turn"]
+
         pot_before_call = max(self.bb, s.pot - s.to_call)
         bet_frac = s.to_call / pot_before_call if s.to_call > 0 else 0.0
-        return {
-            "bets": bets,
-            "last_aggr": last_aggr,
-            "hero_bet": hero_bet_street,
-            "hero_was_raised": hero_was_raised,
-            "opp_checked": opp_checked,
-            "opp_called_prev_bet": opp_called_prev_bet,
-            "street_pot_start": max(self.bb, street_pot_start),
-            "bet_frac": bet_frac,
-            "eff_pot": eff_pot,
-        }
 
-    def _prev_street_aggr(self, s: State, prev_street: str) -> int:
-        aggr = -1
-        for h in s.history:
-            if h["street"] == prev_street and h["action"] == "raise":
-                aggr = h["seat"]
-        return aggr
+        return {
+            "pfa": pfa,
+            "prev_aggr": prev_street_aggr,
+            "cur_bets": cur_bets,
+            "last_aggr": last_aggr,
+            "hero_bet_cur": hero_bet_cur,
+            "hero_was_raised_cur": hero_was_raised_cur,
+            "opp_checked_cur": opp_checked_cur,
+            "opp_checked_all_cur": opp_checked_all_cur,
+            "bet_frac": bet_frac,
+            "opp_post_raises": opp_post_raises,
+            "opp_post_calls": opp_post_calls,
+            "opp_big_bet": opp_big_bet,
+            "opp_river_bet": opp_river_bet,
+            "opp_river_raised": opp_river_raised,
+        }
 
     def _table_profile(self, s: State, opps: list[int]) -> dict:
         if not opps:
@@ -203,59 +233,38 @@ class PokerBot(Bot):
 
     def _narrow_postflop_range(
         self,
-        s: State,
         opp_seat: int,
         low_pct: float,
         high_pct: float,
         ost: OppStats,
+        hsum: dict,
     ) -> tuple[float, float]:
-        """Narrow an opponent's preflop range using postflop aggression/raises."""
-        # Count bets/raises by this opponent postflop
-        opp_raises = 0
-        opp_big_bet = False
-        opp_river_bet = False
-        opp_calls = 0
-        for h in s.history:
-            st = h["street"]
-            if st == "preflop":
-                continue
-            if h["seat"] != opp_seat:
-                continue
-            act = h["action"]
-            if act == "raise":
-                opp_raises += 1
-                if st == "river":
-                    opp_river_bet = True
-                amt = h.get("amount", 0)
-                if amt >= 0.75 * max(self.bb, s.pot - amt):
-                    opp_big_bet = True
-            elif act == "call":
-                opp_calls += 1
+        raises = hsum["opp_post_raises"][opp_seat]
+        calls = hsum["opp_post_calls"][opp_seat]
+        big_bet = hsum["opp_big_bet"][opp_seat]
+        river_bet = hsum["opp_river_bet"][opp_seat]
 
         if ost.is_maniac or ost.is_random_like:
-            # Maniacs/randoms bet & call with wide ranges; don't over-narrow
-            if opp_raises >= 2:
-                return low_pct, max(low_pct + 18.0, high_pct * 0.78)
+            if raises >= 2:
+                return low_pct, max(low_pct + 18.0, high_pct * 0.80)
             return low_pct, high_pct
 
         if ost.is_nit:
-            if opp_raises >= 2:
-                return 0.0, max(5.0, min(high_pct, 12.0))
-            if opp_raises == 1 and (opp_big_bet or opp_river_bet):
-                return 0.0, max(7.0, min(high_pct * 0.58, 18.0))
-            if opp_raises == 1:
-                return 0.0, max(9.0, min(high_pct * 0.72, 24.0))
+            if raises >= 2:
+                return 0.0, max(5.0, min(high_pct * 0.45, 11.0))
+            if raises == 1 and (big_bet or river_bet):
+                return 0.0, max(6.0, min(high_pct * 0.55, 16.0))
+            if raises == 1:
+                return 0.0, max(8.0, min(high_pct * 0.68, 22.0))
 
-        # Standard narrowing for unknown/regular opponents
-        if opp_raises >= 3:
-            return 0.0, max(6.0, min(high_pct * 0.45, 16.0))
-        if opp_raises == 2:
-            return 0.0, max(9.0, min(high_pct * 0.62, 24.0))
-        if opp_raises == 1 and opp_big_bet:
-            return 0.0, max(12.0, min(high_pct * 0.75, 34.0))
-        if opp_calls >= 2:
-            # Called multiple streets: trim total air from top end
-            return low_pct, max(low_pct + 15.0, high_pct * 0.80)
+        if raises >= 3:
+            return 0.0, max(6.0, min(high_pct * 0.42, 15.0))
+        if raises == 2:
+            return 0.0, max(8.0, min(high_pct * 0.58, 22.0))
+        if raises == 1 and big_bet:
+            return 0.0, max(12.0, min(high_pct * 0.72, 32.0))
+        if calls >= 2:
+            return low_pct, max(low_pct + 15.0, high_pct * 0.78)
         return low_pct, high_pct
 
     # ---------- main entry ----------
@@ -274,14 +283,12 @@ class PokerBot(Bot):
         seat = s.seat
         opps = self._active_opponents(s)
 
-        # Parse preflop history
         raises = 0
         limpers = 0
         callers_after_raise = 0
         first_raiser = -1
         last_raiser = -1
         last_raise_amt = bb
-        hero_raised_pre = False
         for h in s.history:
             if h["street"] != "preflop":
                 break
@@ -293,71 +300,71 @@ class PokerBot(Bot):
                 last_raise_amt = h.get("amount", last_raise_amt)
                 if raises == 1:
                     first_raiser = hs
-                if hs == seat:
-                    hero_raised_pre = True
             elif act == "call":
                 if raises == 0:
                     limpers += 1
                 else:
                     callers_after_raise += 1
 
-        # Remaining opponents behind hero (haven't acted yet)
         pre_order = [2, 3, 4, 5, 0, 1]
         my_idx = pre_order.index(seat)
         behind = [o for o in pre_order[my_idx + 1:] if not s.folded[o]]
         behind_prof = self._table_profile(s, behind)
         all_prof = self._table_profile(s, opps)
 
-        # Case 1: Unopened pot (no raises, no limps)
+        # Case 1: Unopened pot
         if raises == 0 and limpers == 0:
             if seat == 1:
-                # Shouldn't normally happen, just check
                 return check()
             base_rfi = RFI_PCT.get(seat, 24.0)
-            # Exploit nitty blinds by stealing wider!
             if behind and all(self._opp_stat(s, o).is_nit for o in behind):
-                base_rfi = min(70.0, base_rfi + 14.0)
-            # Tighten slightly with calling stations behind (only raise hands that make good top pairs / value)
+                base_rfi = min(74.0, base_rfi + 16.0)
             elif behind_prof["n_station"] >= 1 and seat in (4, 5, 0):
-                base_rfi = max(20.0, base_rfi - 6.0)
-            # Against loose-passive blinds, raise slightly bigger with strong hands
+                base_rfi = max(20.0, base_rfi - 5.0)
+
             open_bb = 2.5 if seat in (4, 5) else 3.0 if seat == 0 else 2.75
             if behind_prof["n_station"] >= 1:
-                open_bb = 3.5 if pct <= 18.0 else 3.0
+                # Stations call big opens just as much as small ones -> extract maximum EV!
+                if pct <= 10.0:
+                    open_bb = 4.5
+                elif pct <= 20.0:
+                    open_bb = 3.75
+                else:
+                    open_bb = 3.0
 
             if pct <= base_rfi:
                 return self._safe_raise(s, open_bb * bb)
             return check() if s.can_check else fold()
 
-        # Case 2: Limped pot (no raise yet, 1+ limpers)
+        # Case 2: Limped pot
         if raises == 0 and limpers >= 1:
-            # Determine iso-raise threshold
             iso_pct = RFI_PCT.get(seat, 24.0)
-            if seat == 1:  # BB facing limpers: iso-raise strong linear hands, check the rest
-                iso_pct = 17.0
-            if all_prof["n_station"] >= 1:
-                # Against stations who limp-call, iso-raise strong hands BIG for value!
-                iso_pct = min(28.0, iso_pct * 0.90)
+            if seat == 1:
+                iso_pct = 18.0
+            has_station = all_prof["n_station"] >= 1
+            if has_station:
+                iso_pct = min(28.0, iso_pct * 0.92)
             is_oop = seat in (0, 1)
             iso_size = (3.5 + 1.0 * limpers + (0.75 if is_oop else 0.0)) * bb
-            if all_prof["n_station"] >= 1 and pct <= 15.0:
-                iso_size += 1.0 * bb
+            if has_station:
+                if pct <= 8.0:
+                    iso_size += 2.0 * bb
+                elif pct <= 16.0:
+                    iso_size += 1.0 * bb
 
             if pct <= iso_pct:
                 return self._safe_raise(s, iso_size)
-            # In BB, checking is free!
             if s.can_check:
                 return check()
-            # Over-limp speculative hands in SB/late position with great implied odds
             if seat == 0 and (pct <= 52.0 or hk in SPECULATIVE_CALL):
                 return call()
             if hk in SPECULATIVE_CALL and s.to_call <= bb:
                 return call()
-            if seat == 5 and pct <= 38.0 and s.to_call <= bb:
+            if seat == 5 and pct <= 36.0 and s.to_call <= bb:
                 return call()
             return fold()
 
-        # Case 3: Facing a single open raise (no 3-bet yet)
+        # Case 3: Facing a single open raise
         if raises == 1:
             raiser_st = self._opp_stat(s, first_raiser)
             is_steal = first_raiser in (4, 5, 0)
@@ -365,50 +372,48 @@ class PokerBot(Bot):
             raise_bb = last_raise_amt / bb
             pot_odds = s.to_call / max(1, s.pot + s.to_call)
 
-            # Value 3-bet range (tighter vs nit opener, wider vs maniac/station!)
             val_3b = hk in THREE_BET_VALUE or pct <= 6.5
             if raiser_st.is_nit and hk in ("TT", "AQs"):
                 val_3b = False
-            if (raiser_st.is_station or raiser_st.is_maniac) and (pct <= 12.0 or hk in ("AQo", "AJs", "KQs")):
+            if (raiser_st.is_station or raiser_st.is_maniac) and (pct <= 13.0 or hk in ("AQo", "AJs", "KQs")):
                 val_3b = True
 
-            # Bluff 3-bet range (ONLY against opponents who can fold; NEVER vs stations!)
             bluff_3b = False
             if not raiser_st.is_station and not raiser_st.is_random_like and callers_after_raise == 0:
                 bluff_set = THREE_BET_BLUFF_IP if is_ip else THREE_BET_BLUFF_OOP
                 if hk in bluff_set:
-                    freq = 0.35 if raiser_st.fold_to_3bet_r > 0.55 else 0.18
+                    freq = 0.36 if raiser_st.fold_to_3bet_r > 0.55 else 0.16
                     if self.rng.random() < freq:
                         bluff_3b = True
 
             if val_3b or bluff_3b:
                 mult = 3.0 if is_ip else 3.8
                 if raiser_st.is_station:
-                    mult = 3.8 if is_ip else 4.2  # bigger for value vs stations
+                    mult = 4.0 if is_ip else 4.5
                 target = max(s.min_raise, last_raise_amt * mult + callers_after_raise * last_raise_amt)
                 if target >= s.my_bet + s.my_stack * 0.65:
                     return all_in() if s.can_raise else call()
                 return self._safe_raise(s, target)
 
-            # Very big single raise (>= 7bb) — tighten calling range!
             if raise_bb >= 7.0:
                 if pct <= 11.0 or (hk in ("77", "88", "99", "AJs", "KQs") and raise_bb <= 12.0):
                     return call()
                 return fold()
 
-            # Defending / calling vs normal open (2x - 6.5x)
-            call_pct = 24.0 if is_ip else 18.0
+            # Slightly tighter OOP vs EP opens to avoid reverse implied odds
+            call_pct = 24.0 if is_ip else 15.5
+            if first_raiser == 2 and not is_ip and seat != 1:
+                call_pct = 12.5
             if raiser_st.is_nit:
-                call_pct *= 0.72
+                call_pct *= 0.70
             elif is_steal:
                 call_pct += 6.0
             if raiser_st.is_maniac or raiser_st.is_random_like:
-                call_pct += 8.0
+                call_pct += 9.0
 
-            # BB special defense (already has 1bb invested!)
             if seat == 1:
                 if raise_bb <= 2.6:
-                    call_pct = max(call_pct, 46.0 if is_steal else 32.0)
+                    call_pct = max(call_pct, 48.0 if is_steal else 32.0)
                     if hk in BB_DEFEND_EXTRA and callers_after_raise == 0:
                         return call()
                 elif raise_bb <= 3.5:
@@ -420,24 +425,21 @@ class PokerBot(Bot):
                 return call()
             if hk in SPECULATIVE_CALL and s.to_call <= 4.0 * bb and s.my_stack >= s.to_call * 14:
                 return call()
-            # Tiny price to call (pot odds < 22%)
             if pot_odds <= 0.22 and pct <= 48.0:
                 return call()
             return fold()
 
-        # Case 4: Facing a 3-bet (raises == 2)
+        # Case 4: Facing a 3-bet
         if raises == 2:
             tb_st = self._opp_stat(s, last_raiser)
             pot_odds = s.to_call / max(1, s.pot + s.to_call)
             is_ip = POSTFLOP_ORDER.get(seat, seat) > POSTFLOP_ORDER.get(last_raiser, last_raiser)
 
-            # 4-bet value
             four_val = hk in FOUR_BET_VALUE
             if tb_st.is_nit and hk == "AKo":
                 four_val = False
             if tb_st.is_maniac and hk in ("JJ", "TT", "AQs"):
                 four_val = True
-            # 4-bet bluff occasionally vs aggro 3-bettors (never vs nits/stations)
             four_bluff = (
                 hk in FOUR_BET_BLUFF
                 and not tb_st.is_nit
@@ -451,22 +453,20 @@ class PokerBot(Bot):
                 mult = 2.4 if is_ip else 2.75
                 return self._safe_raise(s, last_raise_amt * mult)
 
-            # Call vs 3-bet
-            call_pct = 14.0 if is_ip else 10.5
+            call_pct = 14.0 if is_ip else 10.0
             if tb_st.is_nit:
-                call_pct = 8.0
+                call_pct = 7.5
             elif tb_st.is_maniac or tb_st.is_random_like:
                 call_pct = 20.0
             if s.to_call <= 13 * bb and (pct <= call_pct or (hk in ("77", "88", "99", "ATs", "KJs", "QJs", "JTs") and is_ip)):
                 return call()
             if s.to_call <= 8 * bb and pct <= 22.0 and pot_odds <= 0.34:
                 return call()
-            # Huge 3-bet jam/oversize
             if pct <= 3.5:
                 return call()
             return fold()
 
-        # Case 5: Facing a 4-bet+ (raises >= 3)
+        # Case 5: Facing a 4-bet+
         aggr_st = self._opp_stat(s, last_raiser)
         if hk in ("AA", "KK"):
             return all_in() if s.can_raise else call()
@@ -498,37 +498,63 @@ class PokerBot(Bot):
         hu = n_opp == 1
         ip = self._is_ip(s.seat, opps)
         st = s.street
-        sinfo = self._street_info(s)
-        pfa = self._preflop_aggressor(s.history)
-        is_pfa = (pfa == s.seat)
+        hsum = self._parse_history(s)
+        is_pfa = (hsum["pfa"] == s.seat)
         prof = self._table_profile(s, opps)
         spr = s.my_stack / max(self.bb, s.pot)
 
-        # Build dynamic range for each active opponent
         opp_ranges = []
         for o in opps:
             ost = self._opp_stat(s, o)
             lp, hp = estimate_preflop_range(o, s.history, ost.vpip_r, ost.pfr_r, ost.three_bet_r, self.bb)
-            lp, hp = self._narrow_postflop_range(s, o, lp, hp, ost)
+            lp, hp = self._narrow_postflop_range(o, lp, hp, ost, hsum)
             opp_ranges.append(get_range_combos(lp, hp))
 
-        # Compute range-weighted equity (EXACT on river HU!)
+        aggr_seat = hsum["last_aggr"] if hsum["last_aggr"] >= 0 else opps[0]
+        opp_st = self._opp_stat(s, aggr_seat)
+
+        # Compute equity: Bayesian likelihood-weighted EXACT on river HU!
         sims = self._sim_budget(s)
+        opp_strong_frac = 0.25
         if st == "river" and hu:
-            eq, _, _ = river_exact_equity(hole, board, opp_ranges[0])
+            if s.to_call > 0:
+                if hsum["hero_was_raised_cur"] or hsum["cur_bets"] >= 2:
+                    atype = "raise"
+                elif hsum["bet_frac"] >= 0.70:
+                    atype = "bet_big"
+                elif hsum["bet_frac"] >= 0.35:
+                    atype = "bet_med"
+                else:
+                    atype = "bet_small"
+            elif hsum["opp_checked_cur"]:
+                atype = "check"
+            else:
+                atype = "neutral"
+
+            bluff_w = 0.20
+            if opp_st.is_nit:
+                bluff_w = 0.08
+            elif opp_st.is_maniac:
+                bluff_w = 0.42
+            elif opp_st.river_showdowns >= 3:
+                bluff_w = max(0.08, min(0.48, opp_st.river_bluff_r))
+            is_loose = opp_st.is_station or opp_st.is_random_like
+            eq, opp_strong_frac, _ = river_weighted_equity(
+                hole, board, opp_ranges[0], binfo,
+                action_type=atype, bluff_w=bluff_w, is_loose=is_loose,
+            )
         else:
-            # Slightly more sims when facing a big decision!
             if s.to_call >= 0.4 * s.pot and sims >= 100:
                 sims = min(340, int(sims * 1.25))
             eq = range_equity_mc(hole, board, opp_ranges, sims=sims, rng=self.rng)
 
-        # Primary opponent stats (most relevant in HU or facing a bet)
-        aggr_seat = sinfo["last_aggr"] if sinfo["last_aggr"] >= 0 else opps[0]
-        opp_st = self._opp_stat(s, aggr_seat)
-
         if s.to_call > 0:
-            return self._postflop_facing_bet(s, binfo, hinfo, eq, hu, ip, spr, sinfo, opp_st, prof, n_opp)
-        return self._postflop_checked_to(s, binfo, hinfo, eq, hu, ip, spr, sinfo, is_pfa, opp_st, prof, n_opp)
+            return self._postflop_facing_bet(
+                s, binfo, hinfo, eq, hu, ip, spr, hsum, opp_st, prof, n_opp, opp_strong_frac
+            )
+        return self._postflop_checked_to(
+            s, binfo, hinfo, eq, hu, ip, spr, hsum, is_pfa, opp_st, prof, n_opp
+        )
 
     def _postflop_checked_to(
         self,
@@ -539,7 +565,7 @@ class PokerBot(Bot):
         hu: bool,
         ip: bool,
         spr: float,
-        sinfo: dict,
+        hsum: dict,
         is_pfa: bool,
         opp_st: OppStats,
         prof: dict,
@@ -566,127 +592,116 @@ class PokerBot(Bot):
         )
 
         # Occasional slowplay trap with monsters on dry boards vs maniacs
-        if is_monster and st in ("flop", "turn") and maniac_spot and wet < 0.45 and self.rng.random() < 0.32:
+        if is_monster and st in ("flop", "turn") and maniac_spot and wet < 0.45 and self.rng.random() < 0.35:
             return check()
 
         # ---------- MONSTER / NUT VALUE ----------
         if is_monster or eq >= 0.86:
             if st == "river":
                 if station_spot:
-                    # Calling stations pay off huge river value bets!
-                    size = 1.25 if eq >= 0.92 else 0.90
+                    # Calling stations pay off huge river overbets!
+                    size = 1.65 if eq >= 0.94 else (1.20 if eq >= 0.88 else 0.90)
                 elif eq >= 0.93 and hu and not nit_spot:
-                    size = 1.15 if self.rng.random() < 0.55 else 0.80
+                    size = 1.18 if self.rng.random() < 0.55 else 0.78
                 else:
                     size = 0.72 if not nit_spot else 0.55
                 return self._bet_pot_frac(s, size)
-            # Flop/turn: build the pot fast on wet boards & vs stations!
             if station_spot:
-                size = 0.85 if wet < 0.5 else 1.00
+                size = 0.95 if wet >= 0.45 else 0.82
             elif wet >= 0.55 or not hu:
-                size = 0.75
+                size = 0.78
             else:
-                size = 0.58 if st == "flop" else 0.72
+                size = 0.56 if st == "flop" else 0.72
             return self._bet_pot_frac(s, size)
 
-        # ---------- STRONG MADE VALUE (2P / OP / TPTK / Trips) ----------
+        # ---------- STRONG MADE VALUE ----------
         if is_strong_made or eq >= 0.72:
             if st == "river":
-                # Avoid bloating pot on super scary 4-flush / 4-straight boards if just one pair
                 if cat <= 1 and (binfo["four_flush"] or binfo["four_straight"]) and not station_spot:
                     return check()
                 if station_spot:
-                    size = 0.70 if eq >= 0.70 else 0.52
+                    size = 0.85 if eq >= 0.76 else 0.60
                 else:
-                    size = 0.58 if eq >= 0.76 else 0.42
+                    size = 0.58 if eq >= 0.78 else 0.40
                 return self._bet_pot_frac(s, size)
             if station_spot:
-                size = 0.78 if eq >= 0.75 else 0.65
+                size = 0.85 if eq >= 0.76 else 0.68
             elif wet >= 0.55 or not hu:
-                size = 0.68
+                size = 0.70
             else:
-                size = 0.48 if st == "flop" else 0.62
+                size = 0.46 if st == "flop" else 0.62
             return self._bet_pot_frac(s, size)
 
-        # ---------- THIN VALUE (weak TP / 2nd pair / decent equity) ----------
+        # ---------- RIVER THIN VALUE & POLARIZED BLUFFS ----------
         if st == "river":
-            if station_spot and eq >= 0.56 and not hinfo["playing_board"]:
-                return self._bet_pot_frac(s, 0.48)
+            if station_spot and eq >= 0.54 and not hinfo["playing_board"]:
+                return self._bet_pot_frac(s, 0.55 if eq >= 0.62 else 0.40)
             if hu and eq >= 0.64 and not hinfo["playing_board"] and not binfo["four_flush"]:
-                return self._bet_pot_frac(s, 0.36)
-            # Polarized river bluff (NEVER vs calling stations or multiway!)
-            if hu and not station_spot and not opp_st.is_random_like and eq < 0.30 and not hinfo["playing_board"]:
-                bluff_prob = 0.28 if nit_spot else 0.16
+                return self._bet_pot_frac(s, 0.35)
+            # Disciplined polarized river bluff (never vs stations/randoms or multiway)
+            if hu and not station_spot and not opp_st.is_random_like and eq < 0.28 and not hinfo["playing_board"]:
+                bluff_prob = 0.30 if nit_spot else 0.16
                 if hinfo["flush_blocker"]:
-                    bluff_prob += 0.16
+                    bluff_prob += 0.18
                 if binfo["high"] >= 11 or binfo["flush_possible"]:
                     bluff_prob += 0.08
                 if self.rng.random() < min(0.55, bluff_prob):
-                    return self._bet_pot_frac(s, 0.68)
+                    return self._bet_pot_frac(s, 0.70)
             return check()
 
-        # ---------- FLOP STRATEGY (checked to hero) ----------
+        # ---------- FLOP STRATEGY ----------
         if st == "flop":
-            # Thin value with medium pairs vs stations/multiway?
             if eq >= 0.58 and (station_spot or hinfo["is_top_pair"]):
-                size = 0.55 if station_spot else 0.42
+                size = 0.62 if station_spot else 0.42
                 return self._bet_pot_frac(s, size)
 
-            # Strong draws semi-bluff
             if hinfo["strong_draw"] or (hinfo["fd"] and hu) or (hinfo["oesd"] and hu):
                 if not station_spot or hinfo["strong_draw"] or eq >= 0.46:
-                    size = 0.62 if wet >= 0.45 else 0.48
+                    size = 0.64 if wet >= 0.45 else 0.46
                     if not hu and self.rng.random() > 0.60:
                         return check()
                     return self._bet_pot_frac(s, size)
 
-            # C-bet when PFA
             if is_pfa and hu:
                 if station_spot:
-                    # Don't c-bet air into calling stations!
                     if eq >= 0.54 or (hinfo["overcards"] == 2 and hinfo["bdfd"]):
-                        return self._bet_pot_frac(s, 0.50)
+                        return self._bet_pot_frac(s, 0.55)
                     return check()
                 if wet < 0.42:
-                    # Dry board: high-freq small c-bet!
-                    freq = 0.85 if nit_spot else (0.72 if ip else 0.52)
+                    freq = 0.88 if nit_spot else (0.74 if ip else 0.52)
                     if self.rng.random() < freq:
-                        return self._bet_pot_frac(s, 0.33)
+                        return self._bet_pot_frac(s, 0.32)
                 else:
-                    # Wet board: selective c-bet with decent equity / overcards / backdoors
                     if eq >= 0.48 or hinfo["any_draw"] or (hinfo["overcards"] >= 1 and hinfo["bdfd"]):
                         return self._bet_pot_frac(s, 0.55)
             elif is_pfa and not hu:
-                # Multiway c-bet only with strong equity or draws on dry high boards
-                if (eq >= 0.62) or (wet < 0.30 and binfo["high"] >= 11 and prof["n_station"] == 0 and self.rng.random() < 0.40):
+                if eq >= 0.62 or (wet < 0.30 and binfo["high"] >= 11 and prof["n_station"] == 0 and self.rng.random() < 0.40):
                     return self._bet_pot_frac(s, 0.40)
 
-            # Probe / stab in position when checked to
             if ip and hu and not station_spot and not maniac_spot:
-                if eq >= 0.48 or hinfo["any_draw"] or (nit_spot and self.rng.random() < 0.45):
+                if eq >= 0.48 or hinfo["any_draw"] or (nit_spot and self.rng.random() < 0.48):
                     return self._bet_pot_frac(s, 0.40)
             return check()
 
-        # ---------- TURN STRATEGY (checked to hero) ----------
-        if eq >= 0.60 and (hu or station_spot):
-            size = 0.60 if station_spot else 0.45
+        # ---------- TURN STRATEGY ----------
+        if eq >= 0.59 and (hu or station_spot):
+            size = 0.68 if station_spot else 0.46
             return self._bet_pot_frac(s, size)
         if hinfo["strong_draw"] or (hinfo["fd"] and hu and not station_spot):
             return self._bet_pot_frac(s, 0.62)
         if hinfo["oesd"] and hu and not station_spot and self.rng.random() < 0.68:
             return self._bet_pot_frac(s, 0.55)
-        # Turn delayed c-bet / scare-card barrel HU vs non-stations
         if hu and not station_spot and not opp_st.is_random_like:
-            prev_aggr = self._prev_street_aggr(s, "flop")
+            prev_aggr = hsum["prev_aggr"]
             if prev_aggr == s.seat or prev_aggr == -1:
-                scare = (board_high := binfo["high"]) >= 11 or binfo["flush_possible"]
-                bluff_p = 0.34 if nit_spot else 0.16
+                scare = binfo["high"] >= 11 or binfo["flush_possible"]
+                bluff_p = 0.36 if nit_spot else 0.16
                 if scare:
                     bluff_p += 0.10
                 if hinfo["gutshot"] or hinfo["flush_blocker"]:
                     bluff_p += 0.12
                 if eq >= 0.45 or self.rng.random() < min(0.50, bluff_p):
-                    return self._bet_pot_frac(s, 0.55)
+                    return self._bet_pot_frac(s, 0.56)
         return check()
 
     def _postflop_facing_bet(
@@ -698,18 +713,19 @@ class PokerBot(Bot):
         hu: bool,
         ip: bool,
         spr: float,
-        sinfo: dict,
+        hsum: dict,
         opp_st: OppStats,
         prof: dict,
         n_opp: int,
+        opp_strong_frac: float,
     ) -> dict:
         st = s.street
         wet = binfo["wet"]
         cat = hinfo["cat"]
         to_call = s.to_call
         pot_odds = to_call / max(1, s.pot + to_call)
-        bet_frac = sinfo["bet_frac"]
-        facing_raise = sinfo["hero_was_raised"] or sinfo["bets"] >= 2
+        bet_frac = hsum["bet_frac"]
+        facing_raise = hsum["hero_was_raised_cur"] or hsum["cur_bets"] >= 2
 
         is_monster = (
             cat >= 6
@@ -728,29 +744,26 @@ class PokerBot(Bot):
 
         # ---------- RAISING FOR VALUE ----------
         if s.can_raise:
-            # Monster / near-nuts: raise big!
             if is_monster or eq >= 0.84:
-                # Occasionally smooth-call dry flop/turn vs maniac to let them barrel off
                 if st in ("flop", "turn") and opp_st.is_maniac and wet < 0.45 and spr > 2.0 and self.rng.random() < 0.35:
                     return call()
-                # Size raise appropriately
                 if spr <= 1.6 or st == "river":
-                    target = s.my_bet + to_call + (s.pot + to_call) * (1.05 if opp_st.is_station else 0.85)
+                    mult = 1.25 if opp_st.is_station else 0.88
+                    target = s.my_bet + to_call + (s.pot + to_call) * mult
                 else:
-                    target = max(s.min_raise, s.my_bet + to_call + (s.pot + to_call) * (0.85 if wet >= 0.45 else 0.70))
+                    target = max(s.min_raise, s.my_bet + to_call + (s.pot + to_call) * (0.90 if wet >= 0.45 else 0.72))
                 if target >= s.my_bet + s.my_stack * 0.68:
                     return all_in()
                 return self._safe_raise(s, target)
 
-            # Strong made hands: raise for value vs stations/wet boards, usually call raises vs nits!
             if eq >= 0.74 and not (facing_raise and opp_st.is_nit and cat <= 2):
                 if opp_st.is_station or (wet >= 0.50 and st in ("flop", "turn")) or not hu:
-                    target = max(s.min_raise, s.my_bet + to_call + (s.pot + to_call) * 0.75)
+                    mult = 0.88 if opp_st.is_station else 0.75
+                    target = max(s.min_raise, s.my_bet + to_call + (s.pot + to_call) * mult)
                     if target >= s.my_bet + s.my_stack * 0.70:
                         return all_in()
                     return self._safe_raise(s, target)
 
-            # Semi-bluff check-raise / raise with huge combo draw on flop/turn
             if (
                 st in ("flop", "turn")
                 and hinfo["strong_draw"]
@@ -764,20 +777,19 @@ class PokerBot(Bot):
                 return self._safe_raise(s, target)
 
         # ---------- CALL vs FOLD ----------
-        # Margin accounts for opponent polarity, bet size, and multiway reverse implied odds
         margin = 0.04
         if st == "river":
-            margin = 0.06
+            # Bayesian equity already reflects opponent's polarized range, so tighten only slightly
+            margin = 0.035 if hu else 0.065
         if not hu:
             margin += 0.03 * min(2, n_opp - 1)
         if facing_raise:
-            margin += 0.07
+            margin += 0.065
         if bet_frac >= 0.90:
-            margin += 0.04
+            margin += 0.035
         if bet_frac >= 1.50:
-            margin += 0.05
+            margin += 0.045
 
-        # Opponent-type adjustments
         if opp_st.is_nit:
             margin += 0.05
             if facing_raise or bet_frac >= 0.80:
@@ -785,15 +797,13 @@ class PokerBot(Bot):
         elif opp_st.is_maniac:
             margin -= 0.06
             if st == "river" and opp_st.river_bluff_r > 0.35:
-                margin -= 0.04
+                margin -= 0.035
         elif opp_st.is_random_like:
             margin -= 0.05
 
-        # Small discount for blockers when river bluff-catching
         if st == "river" and hinfo["flush_blocker"] and eq >= pot_odds - 0.02:
-            margin -= 0.04
+            margin -= 0.035
 
-        # Implied odds discount for real draws on flop & turn (when stacks behind are deep enough)
         implied_disc = 0.0
         if st in ("flop", "turn") and not facing_raise and s.my_stack >= to_call * 3:
             if hinfo["nut_fd"]:
@@ -807,20 +817,17 @@ class PokerBot(Bot):
             elif hinfo["gutshot"] and hinfo["overcards"] >= 1 and st == "flop":
                 implied_disc = 0.035
 
-        # Don't fold strong made hands to tiny bets or when already pot-committed
-        if is_strong and bet_frac <= 0.60 and not (opp_st.is_nit and facing_raise and cat <= 1):
+        if is_strong and bet_frac <= 0.58 and not (opp_st.is_nit and facing_raise and cat <= 1):
             return call()
         if eq >= 0.42 and spr <= 0.45:
             return call()
 
-        # Respect big river bets / raises with pure air or weak playing-the-board hands
         if st == "river" and hinfo["playing_board"] and bet_frac >= 0.35:
             return fold() if not s.can_check else check()
 
         if eq >= pot_odds + margin - implied_disc:
             return call()
 
-        # Never fold to a 0-cost action
         return check() if s.can_check else fold()
 
 

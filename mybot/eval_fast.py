@@ -1,5 +1,5 @@
 """Ultra-fast pure-Python 5/6/7-card hand evaluator, draw & texture analyzer,
-and range-weighted equity calculator (Monte Carlo + exact river enumeration).
+range-weighted Monte Carlo equity, and Bayesian likelihood-weighted exact river equity.
 
 Card encoding: c = (rank << 2) | suit, rank in 0..12 (2..A), suit in 0..3 (cdhs).
 Score encoding: (category << 20) | packed_kickers, strictly comparable as ints.
@@ -21,7 +21,7 @@ CARD_RBIT = [1 << (c >> 2) for c in range(52)]
 CARD_SUIT = [c & 3 for c in range(52)]
 CARD_RANK = [c >> 2 for c in range(52)]
 
-# Precompute 13-bit mask lookup tables (8192 entries, tiny memory, <10 ms init)
+# Precompute 13-bit mask lookup tables (8192 entries)
 _SIZE = 1 << 13
 _POP = [0] * _SIZE
 _HIGH = [-1] * _SIZE
@@ -58,7 +58,6 @@ for _m in range(_SIZE):
             _v |= _r << (16 - 4 * _i)
         _TOP5[_m] = _v
 
-    # Highest straight ending at top rank 12..4, or wheel (top=3)
     _sh = -1
     for _hi in range(12, 3, -1):
         _stm = 0b11111 << (_hi - 4)
@@ -69,7 +68,6 @@ for _m in range(_SIZE):
         _sh = 3
     _STRAIGHT[_m] = _sh
 
-# Local aliases for speed inside tight loops
 _pop = _POP
 _high = _HIGH
 _straight = _STRAIGHT
@@ -213,7 +211,6 @@ def analyze_board(board: list[int]) -> dict:
     high_r = uniq_sorted[0]
     low_r = uniq_sorted[-1]
 
-    # Connectedness: count max distinct board ranks in any 5-rank window (including wheel)
     max_conn = 0
     for lo in range(0, 9):
         w = 0b11111 << lo
@@ -224,7 +221,6 @@ def analyze_board(board: list[int]) -> dict:
     if wheel_cnt > max_conn:
         max_conn = wheel_cnt
 
-    # Wetness score roughly 0.0 (super dry A72r/K82r) to 1.0 (monotone connected JT9)
     wet = 0.0
     if max_suit == 3:
         wet += 0.35 if n == 3 else 0.25
@@ -284,11 +280,9 @@ def analyze_hand(hole: list[int], board: list[int], binfo: dict | None = None) -
     bhigh = br[0]
     brc = binfo["rc"]
 
-    # Board-only score to know if we're playing the board
     board_score = eval_masks(*binfo["s_masks"])
     board_cat = board_score >> 20
 
-    # Pair classification
     is_overpair = False
     is_top_pair = False
     is_second_pair = False
@@ -305,11 +299,7 @@ def analyze_hand(hole: list[int], board: list[int], binfo: dict | None = None) -
             is_second_pair = True
         else:
             is_bottom_or_under_pair = True
-    elif cat == 1 and board_cat == 1:
-        # Paired board: hero has only board pair + kickers
-        is_bottom_or_under_pair = False
     elif cat == 2 and board_cat == 1:
-        # Paired board + pocket/board hit gives two pair!
         if pocket and hr0 > bhigh:
             is_overpair = True
         elif hr0 == bhigh or hr1 == bhigh:
@@ -322,7 +312,6 @@ def analyze_hand(hole: list[int], board: list[int], binfo: dict | None = None) -
     is_set = (cat == 3 and pocket and brc[hr0] == 1)
     is_trips = (cat == 3 and board_cat == 1 and not pocket and (brc[hr0] == 2 or brc[hr1] == 2))
 
-    # Draw detection (flop & turn only)
     fd = False
     nut_fd = False
     bdfd = False
@@ -336,33 +325,26 @@ def analyze_hand(hole: list[int], board: list[int], binfo: dict | None = None) -
             total_s = _POP[s_masks[s]] + h_in_s
             if total_s == 4 and cat < 5:
                 fd = True
-                # Nut flush draw? Hero holds highest missing rank in suit s
-                sm = s_masks[s] | (CARD_RBIT[hole[0]] if hs0 == s else 0) | (CARD_RBIT[hole[1]] if hs1 == s else 0)
                 if (hole[0] >> 2 == 12 and hs0 == s) or (hole[1] >> 2 == 12 and hs1 == s):
                     nut_fd = True
                 elif (s_masks[s] & (1 << 12)) and ((hole[0] >> 2 == 11 and hs0 == s) or (hole[1] >> 2 == 11 and hs1 == s)):
                     nut_fd = True
             elif total_s == 3 and len(board) == 3 and cat < 5:
                 bdfd = True
-    # Flush blocker (useful for river bluffing / bluff-catching)
-    if binfo["flush_possible"]:
+
+    if binfo["flush_possible"] and cat < 5:
         fs = binfo["flush_suit"]
         sm = binfo["s_masks"][fs]
         if (hs0 == fs and hr0 >= 11) or (hs1 == fs and hr1 >= 11):
-            # Check hero doesn't already have a flush
-            if cat < 5:
-                flush_blocker = True
+            flush_blocker = True
         elif (hs0 == fs and hr0 == 10 and (sm & (1 << 12)) and (sm & (1 << 11))):
-            if cat < 5:
-                flush_blocker = True
+            flush_blocker = True
 
-    # Straight draw detection on flop/turn using fast 5-card window check
     oesd = False
     gutshot = False
     bdsd = False
     if len(board) < 5 and cat < 4:
         all_r = binfo["all_r"] | (1 << hr0) | (1 << hr1)
-        # Count distinct single cards that complete a straight
         str_outs = 0
         for r in range(13):
             if not (all_r & (1 << r)):
@@ -373,7 +355,6 @@ def analyze_hand(hole: list[int], board: list[int], binfo: dict | None = None) -
         elif str_outs == 1:
             gutshot = True
         elif len(board) == 3:
-            # Backdoor straight draw: some 5-card window has >= 3 ranks with >= 1 hole card
             b_only = binfo["all_r"]
             for lo in range(0, 9):
                 w = 0b11111 << lo
@@ -381,7 +362,6 @@ def analyze_hand(hole: list[int], board: list[int], binfo: dict | None = None) -
                     bdsd = True
                     break
 
-    # Nut flush check
     nut_flush = False
     if cat == 5:
         fl_s = binfo["flush_suit"]
@@ -427,16 +407,31 @@ def analyze_hand(hole: list[int], board: list[int], binfo: dict | None = None) -
     }
 
 
-def river_exact_equity(
+def river_weighted_equity(
     hole: list[int],
     board: list[int],
     opp_combos: list[tuple[int, int]],
-    opp_weights: list[float] | None = None,
+    binfo: dict,
+    action_type: str = "neutral",
+    bluff_w: float = 0.20,
+    is_loose: bool = False,
 ) -> tuple[float, float, float]:
-    """Exact heads-up river equity against opponent combo list.
-    Returns (equity, win_rate, tie_rate).
+    """Exact heads-up river equity with Bayesian likelihood weighting per combo.
+
+    action_type:
+      "raise"     : opponent raised river (highly polarized!)
+      "bet_big"   : opponent bet >= 70% pot
+      "bet_med"   : opponent bet 35-70% pot
+      "bet_small" : opponent bet < 35% pot
+      "check"     : opponent checked (capped!)
+      "neutral"   : unweighted exact equity
+
+    Returns (equity, strong_frac, air_frac).
     """
-    bs0, bs1, bs2, bs3 = cards_to_masks(board)
+    bs0, bs1, bs2, bs3 = binfo["s_masks"]
+    board_score = eval_masks(bs0, bs1, bs2, bs3)
+    board_cat = board_score >> 20
+    bhigh = binfo["high"]
     dead = (1 << hole[0]) | (1 << hole[1])
     for c in board:
         dead |= 1 << c
@@ -461,12 +456,16 @@ def river_exact_equity(
     wins = 0.0
     ties = 0.0
     tot = 0.0
-    use_w = opp_weights is not None
+    strong_w = 0.0
+    air_w = 0.0
+
+    # Fast weight table selection
+    use_bayes = (action_type != "neutral") and not is_loose
+
     for i in range(len(opp_combos)):
         c0, c1 = opp_combos[i]
         if dead & ((1 << c0) | (1 << c1)):
             continue
-        w = opp_weights[i] if use_w else 1.0
         os0, os1, os2, os3 = bs0, bs1, bs2, bs3
         s = csuit[c0]
         b = crbit[c0]
@@ -489,14 +488,99 @@ def river_exact_equity(
         else:
             os3 |= b
         op = ev(os0, os1, os2, os3)
+        ocat = op >> 20
+        is_air = (ocat == 0 or op == board_score)
+        # Classify relative opponent strength cleanly
+        if ocat >= 4 or (ocat == 3 and board_cat < 3) or (ocat == 2 and board_cat == 0):
+            tier = 3  # strong value (2p+ / trips / straight / flush / boat+)
+        elif (ocat == 1 and board_cat == 0) or (ocat == 2 and board_cat == 1):
+            r0 = c0 >> 2
+            r1 = c1 >> 2
+            if r0 == r1 and r0 > bhigh:
+                tier = 3  # overpair
+            elif r0 == bhigh or r1 == bhigh:
+                k = r1 if r0 == bhigh else r0
+                tier = 2 if k >= 9 else 1  # good TP vs weak TP
+            else:
+                tier = 1  # medium / weak pair
+        elif is_air:
+            tier = 0  # air / playing the board
+        else:
+            tier = 1
+
+        if use_bayes:
+            if action_type == "raise":
+                if tier == 3:
+                    w = 1.0
+                elif tier == 2:
+                    w = 0.22
+                elif tier == 1:
+                    w = 0.04
+                else:
+                    w = bluff_w * 0.90
+            elif action_type == "bet_big":
+                if tier == 3:
+                    w = 1.0
+                elif tier == 2:
+                    w = 0.45
+                elif tier == 1:
+                    w = 0.10
+                else:
+                    w = bluff_w
+            elif action_type == "bet_med":
+                if tier == 3:
+                    w = 0.95
+                elif tier == 2:
+                    w = 0.78
+                elif tier == 1:
+                    w = 0.25
+                else:
+                    w = bluff_w * 0.85
+            elif action_type == "bet_small":
+                if tier == 3:
+                    w = 0.80
+                elif tier == 2:
+                    w = 0.90
+                elif tier == 1:
+                    w = 0.55
+                else:
+                    w = bluff_w * 0.55
+            elif action_type == "check":
+                if tier == 3:
+                    w = 0.28
+                elif tier == 2:
+                    w = 0.65
+                else:
+                    w = 1.0
+            else:
+                w = 1.0
+        else:
+            w = 1.0
+
         if me > op:
             wins += w
         elif me == op:
             ties += w
+        if tier == 3:
+            strong_w += w
+        elif tier == 0:
+            air_w += w
         tot += w
+
     if tot <= 0.0:
-        return 0.5, 0.5, 0.0
-    return (wins + 0.5 * ties) / tot, wins / tot, ties / tot
+        return 0.5, 0.2, 0.3
+    return (wins + 0.5 * ties) / tot, strong_w / tot, air_w / tot
+
+
+def river_exact_equity(
+    hole: list[int],
+    board: list[int],
+    opp_combos: list[tuple[int, int]],
+    opp_weights: list[float] | None = None,
+) -> tuple[float, float, float]:
+    """Unweighted exact HU river equity (retained for compatibility/tests)."""
+    binfo = analyze_board(board)
+    return river_weighted_equity(hole, board, opp_combos, binfo, action_type="neutral")
 
 
 def range_equity_mc(
@@ -506,10 +590,7 @@ def range_equity_mc(
     sims: int = 250,
     rng: random.Random | None = None,
 ) -> float:
-    """Fast Monte Carlo equity against 1..5 opponents with estimated hand ranges.
-    Each element of opp_ranges is a list of valid (c0, c1) combos (card ints, pre-filtered
-    or filtered on the fly against hero+board).
-    """
+    """Fast Monte Carlo equity against 1..5 opponents with estimated hand ranges."""
     if rng is None:
         rng = random
     randrange = rng.randrange
@@ -540,18 +621,15 @@ def range_equity_mc(
         else:
             hs3 |= b
 
-    # Pre-filter opponent combo lists to exclude hero & board cards once
     filtered = []
     for combos in opp_ranges:
         fc = [(a, b) for a, b in combos if not (dead_base & ((1 << a) | (1 << b)))]
         if not fc:
-            # Fallback to uniform random if range became empty
             fc = None
         filtered.append(fc)
 
     flens = [len(fc) if fc is not None else 0 for fc in filtered]
 
-    # Fast river exact path when heads-up and need == 0
     if need == 0 and n_opp == 1 and filtered[0] is not None:
         eq, _, _ = river_exact_equity(hole, board, filtered[0])
         return eq
@@ -559,8 +637,7 @@ def range_equity_mc(
     wins = 0.0
     for _ in range(sims):
         dead = dead_base
-        # 1. Sample board runout cards (0, 1, or 2 cards)
-        rs0, rs1, rs2, rs3 = 0, 0, 0, 0
+        rs0 = rs1 = rs2 = rs3 = 0
         if need == 2:
             i1 = randrange(nd)
             c1 = deck[i1]
@@ -603,7 +680,6 @@ def range_equity_mc(
             else:
                 rs3 |= b
 
-        # Hero score on this runout
         me = ev(hs0 | rs0, hs1 | rs1, hs2 | rs2, hs3 | rs3)
         obs0 = bs0 | rs0
         obs1 = bs1 | rs1
@@ -616,7 +692,6 @@ def range_equity_mc(
             fc = filtered[oi]
             if fc is not None:
                 fl = flens[oi]
-                # Try sampling non-colliding combo from opponent range
                 a = b_c = -1
                 for _try in range(12):
                     ca, cb = fc[randrange(fl)]
@@ -624,7 +699,6 @@ def range_equity_mc(
                         a, b_c = ca, cb
                         break
                 if a < 0:
-                    # Rare collision fallback: sample random unused pair from deck
                     while True:
                         ca = deck[randrange(nd)]
                         if not (dead & (1 << ca)):
