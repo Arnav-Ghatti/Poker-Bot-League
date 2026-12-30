@@ -1,11 +1,11 @@
-"""Competitive 6-max NLHE bot (v3) for the College Poker Bot League.
+"""Competitive 6-max NLHE bot (v4) for the College Poker Bot League.
 
-Upgrades over v2:
-- Accurate running pot reconstruction across all streets in history
-- Bayesian likelihood-weighted exact river equity (handles polarized bets/raises & capped checks!)
-- Stronger station exploitation (bigger value sizing, zero bluffs, thinner river value)
-- Tighter OOP cold-calling preflop vs strong early opens; sharper nit/maniac adjustments
-- Better multiway pot discipline & turn/river bet sizing
+Upgrades over v3 (from 3,000-hand leak analysis):
+- Gate monster/strong-made value bets on actual equity & scary board textures (stop spewing 100bb with one pair multiway on flush/straight turns!)
+- Cap preflop 3-bet sizing at 24bb so JJ/TT aren't prematurely pot-committed OOP
+- Higher auto-jam threshold (0.82 vs 0.72) to keep turn pot control
+- Thinner & bigger river value betting vs detected calling stations (was winning 76.8% when called!)
+- Slightly tighter multiway defense against big turn/river bets with one pair
 """
 from __future__ import annotations
 
@@ -87,7 +87,7 @@ class PokerBot(Bot):
             return raise_to(hi)
         return raise_to(amt)
 
-    def _bet_pot_frac(self, s: State, frac: float, jam_thresh: float = 0.72) -> dict:
+    def _bet_pot_frac(self, s: State, frac: float, jam_thresh: float = 0.82) -> dict:
         if not s.can_raise:
             return check() if s.can_check else call()
         eff_pot = s.pot + s.to_call
@@ -387,11 +387,14 @@ class PokerBot(Bot):
                         bluff_3b = True
 
             if val_3b or bluff_3b:
-                mult = 3.0 if is_ip else 3.8
+                mult = 3.0 if is_ip else 3.6
                 if raiser_st.is_station:
-                    mult = 4.0 if is_ip else 4.5
-                target = max(s.min_raise, last_raise_amt * mult + callers_after_raise * last_raise_amt)
-                if target >= s.my_bet + s.my_stack * 0.65:
+                    mult = 3.6 if is_ip else 4.0
+                target = max(s.min_raise, last_raise_amt * mult + callers_after_raise * min(last_raise_amt, 4 * bb))
+                # Cap 3-bet size so we don't pot-commit medium pairs OOP (only AA/KK/AKs exceed 26bb freely)
+                cap_bb = 30.0 if hk in ("AA", "KK", "AKs") else 24.0
+                target = min(target, cap_bb * bb)
+                if target >= s.my_bet + s.my_stack * 0.72:
                     return all_in() if s.can_raise else call()
                 return self._safe_raise(s, target)
 
@@ -578,17 +581,23 @@ class PokerBot(Bot):
         nit_spot = opp_st.is_nit if hu else (prof["n_nit"] == n_opp)
         maniac_spot = opp_st.is_maniac if hu else False
         is_monster = (
-            cat >= 6
+            (cat >= 6 and not (binfo["trips_board"] and hinfo["playing_board"]))
             or hinfo["nut_flush"]
-            or (cat == 5 and not binfo["four_flush"])
-            or (cat == 4 and not binfo["four_flush"] and not binfo["paired"])
-            or hinfo["is_set"]
+            or (cat == 5 and not binfo["four_flush"] and eq >= 0.78)
+            or (cat == 4 and not binfo["four_flush"] and not binfo["flush_possible"] and not binfo["paired"] and eq >= 0.78)
+            or (hinfo["is_set"] and not binfo["four_flush"] and not binfo["four_straight"] and eq >= 0.76)
         )
+        # Gate strong-made value bets on real equity (prevents spewing one pair multiway on scary boards!)
+        scary_multiway = (not hu) and (binfo["flush_possible"] or binfo["four_straight"])
+        tp_eq_floor = 0.66 if scary_multiway else (0.58 if hu else 0.61)
         is_strong_made = (
-            hinfo["is_two_pair"]
-            or hinfo["is_overpair"]
-            or (hinfo["is_top_pair"] and hinfo["tp_kicker"] >= 9)
-            or hinfo["is_trips"]
+            eq >= tp_eq_floor
+            and (
+                (hinfo["is_two_pair"] and not binfo["four_flush"])
+                or (hinfo["is_overpair"] and not binfo["four_flush"])
+                or (hinfo["is_top_pair"] and hinfo["tp_kicker"] >= 9 and not binfo["four_flush"] and not binfo["four_straight"])
+                or (hinfo["is_trips"] and not binfo["four_flush"])
+            )
         )
 
         # Occasional slowplay trap with monsters on dry boards vs maniacs
@@ -599,12 +608,12 @@ class PokerBot(Bot):
         if is_monster or eq >= 0.86:
             if st == "river":
                 if station_spot:
-                    # Calling stations pay off huge river overbets!
-                    size = 1.65 if eq >= 0.94 else (1.20 if eq >= 0.88 else 0.90)
+                    # Calling stations pay off massive river overbets!
+                    size = 1.80 if eq >= 0.94 else (1.30 if eq >= 0.87 else 0.95)
                 elif eq >= 0.93 and hu and not nit_spot:
-                    size = 1.18 if self.rng.random() < 0.55 else 0.78
+                    size = 1.22 if self.rng.random() < 0.58 else 0.80
                 else:
-                    size = 0.72 if not nit_spot else 0.55
+                    size = 0.74 if not nit_spot else 0.55
                 return self._bet_pot_frac(s, size)
             if station_spot:
                 size = 0.95 if wet >= 0.45 else 0.82
@@ -620,23 +629,23 @@ class PokerBot(Bot):
                 if cat <= 1 and (binfo["four_flush"] or binfo["four_straight"]) and not station_spot:
                     return check()
                 if station_spot:
-                    size = 0.85 if eq >= 0.76 else 0.60
+                    size = 0.90 if eq >= 0.78 else 0.65
                 else:
                     size = 0.58 if eq >= 0.78 else 0.40
                 return self._bet_pot_frac(s, size)
             if station_spot:
                 size = 0.85 if eq >= 0.76 else 0.68
             elif wet >= 0.55 or not hu:
-                size = 0.70
+                size = 0.68
             else:
                 size = 0.46 if st == "flop" else 0.62
             return self._bet_pot_frac(s, size)
 
         # ---------- RIVER THIN VALUE & POLARIZED BLUFFS ----------
         if st == "river":
-            if station_spot and eq >= 0.54 and not hinfo["playing_board"]:
-                return self._bet_pot_frac(s, 0.55 if eq >= 0.62 else 0.40)
-            if hu and eq >= 0.64 and not hinfo["playing_board"] and not binfo["four_flush"]:
+            if station_spot and eq >= 0.50 and not hinfo["playing_board"]:
+                return self._bet_pot_frac(s, 0.58 if eq >= 0.62 else 0.44)
+            if hu and eq >= 0.62 and not hinfo["playing_board"] and not binfo["four_flush"]:
                 return self._bet_pot_frac(s, 0.35)
             # Disciplined polarized river bluff (never vs stations/randoms or multiway)
             if hu and not station_spot and not opp_st.is_random_like and eq < 0.28 and not hinfo["playing_board"]:
@@ -728,18 +737,23 @@ class PokerBot(Bot):
         facing_raise = hsum["hero_was_raised_cur"] or hsum["cur_bets"] >= 2
 
         is_monster = (
-            cat >= 6
+            (cat >= 6 and not (binfo["trips_board"] and hinfo["playing_board"]))
             or hinfo["nut_flush"]
-            or (cat == 5 and not binfo["four_flush"])
-            or (cat == 4 and not binfo["four_flush"] and not binfo["paired"])
-            or hinfo["is_set"]
+            or (cat == 5 and not binfo["four_flush"] and eq >= 0.76)
+            or (cat == 4 and not binfo["four_flush"] and not binfo["flush_possible"] and not binfo["paired"] and eq >= 0.76)
+            or (hinfo["is_set"] and not binfo["four_flush"] and not binfo["four_straight"] and eq >= 0.74)
         )
         is_strong = (
             is_monster
-            or hinfo["is_two_pair"]
-            or hinfo["is_overpair"]
-            or (hinfo["is_top_pair"] and hinfo["tp_kicker"] >= 10)
-            or hinfo["is_trips"]
+            or (
+                eq >= 0.56
+                and (
+                    (hinfo["is_two_pair"] and not binfo["four_flush"])
+                    or (hinfo["is_overpair"] and not binfo["four_flush"])
+                    or (hinfo["is_top_pair"] and hinfo["tp_kicker"] >= 10 and not binfo["four_flush"] and not binfo["four_straight"])
+                    or (hinfo["is_trips"] and not binfo["four_flush"])
+                )
+            )
         )
 
         # ---------- RAISING FOR VALUE ----------
@@ -748,19 +762,19 @@ class PokerBot(Bot):
                 if st in ("flop", "turn") and opp_st.is_maniac and wet < 0.45 and spr > 2.0 and self.rng.random() < 0.35:
                     return call()
                 if spr <= 1.6 or st == "river":
-                    mult = 1.25 if opp_st.is_station else 0.88
+                    mult = 1.35 if opp_st.is_station else 0.90
                     target = s.my_bet + to_call + (s.pot + to_call) * mult
                 else:
                     target = max(s.min_raise, s.my_bet + to_call + (s.pot + to_call) * (0.90 if wet >= 0.45 else 0.72))
-                if target >= s.my_bet + s.my_stack * 0.68:
+                if target >= s.my_bet + s.my_stack * 0.76:
                     return all_in()
                 return self._safe_raise(s, target)
 
             if eq >= 0.74 and not (facing_raise and opp_st.is_nit and cat <= 2):
                 if opp_st.is_station or (wet >= 0.50 and st in ("flop", "turn")) or not hu:
-                    mult = 0.88 if opp_st.is_station else 0.75
+                    mult = 0.92 if opp_st.is_station else 0.75
                     target = max(s.min_raise, s.my_bet + to_call + (s.pot + to_call) * mult)
-                    if target >= s.my_bet + s.my_stack * 0.70:
+                    if target >= s.my_bet + s.my_stack * 0.78:
                         return all_in()
                     return self._safe_raise(s, target)
 
@@ -783,6 +797,8 @@ class PokerBot(Bot):
             margin = 0.035 if hu else 0.065
         if not hu:
             margin += 0.03 * min(2, n_opp - 1)
+            if st in ("turn", "river") and cat <= 1 and (bet_frac >= 0.68 or facing_raise):
+                margin += 0.04
         if facing_raise:
             margin += 0.065
         if bet_frac >= 0.90:
