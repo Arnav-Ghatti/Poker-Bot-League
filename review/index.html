@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Poker match review</title>
+<title>Poker match review — v10 replay</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><span class="logo">♠</span> Poker match review</div>
+  <div class="brand"><span class="logo">♠</span> Poker match review · latest bot (v10)</div>
   <div id="meta" class="meta">No file loaded</div>
-  <label class="upload-btn" title="Open a match hands JSON file">
+  <label class="upload-btn" title="Open a match log or hands JSON file">
     Load JSON file
     <input type="file" id="file-input" accept=".json,.jsonl,.txt,application/json" hidden>
   </label>
@@ -19,9 +19,11 @@
 <main class="layout">
   <section class="stage">
     <div id="dropzone" class="dropzone">
-      <div class="dz-title">Drop a match hands JSON file here</div>
-      <div class="dz-sub">or click to choose a file. Accepted: the review JSON (<code>{"hands": [...]}</code>),
-        a league match log (<code>.jsonl</code> or a JSON array of hands), or the split export (<code>all_hands.json</code>).</div>
+      <div class="dz-title">Drop a match hands file here</div>
+      <div class="dz-sub">or click to choose a file. Accepted: a league match log (<code>.jsonl</code> or a JSON array of hands)
+        or a review JSON. The server runs the latest bot (v8) in our seat on every hand, then you can step through the play.
+        Start the server with <code>python review/server.py</code> and open <code>http://127.0.0.1:8765/</code>.</div>
+      <div id="dz-status" class="dz-status"></div>
       <div id="dz-error" class="dz-error"></div>
     </div>
 
@@ -58,7 +60,7 @@
     <div class="legend">
       <span><i class="dot us"></i> our bot (our seat)</span>
       <span><i class="dot changed"></i> move where our bot changed the logged play</span>
-      <span><i class="dot sampled"></i> card not in the log (sampled from the deck)</span>
+      <span><i class="dot sampled"></i> board card not in the log (sampled from the deck)</span>
       <span><i class="dot hidden"></i> card not known</span>
       <span>Keyboard: ← → step · P / N hand · Home / End</span>
     </div>
@@ -67,25 +69,12 @@
 
   <aside class="side">
     <nav class="tabs">
-      <button class="tab active" data-tab="review">Our bot read</button>
-      <button class="tab" data-tab="notes">Notes <span id="notes-count" class="pill">0</span></button>
+      <button class="tab active" data-tab="review">Decision JSON</button>
       <button class="tab" data-tab="log">Move log</button>
     </nav>
 
     <div id="tab-review" class="tabpane active">
       <div id="decision" class="decision">No decision yet.</div>
-    </div>
-
-    <div id="tab-notes" class="tabpane">
-      <div class="note-editor">
-        <div id="note-context" class="note-context">—</div>
-        <textarea id="note-text" rows="4" placeholder="Log what you feel should change here. Example: Turn — folding a gutshot vs a 10% pot bet looks too tight."></textarea>
-        <div class="note-actions">
-          <button id="note-save" class="primary">Save note</button>
-          <button id="notes-export" title="Download all notes as a JSON file">Export notes</button>
-        </div>
-      </div>
-      <div id="notes-list" class="notes-list"></div>
     </div>
 
     <div id="tab-log" class="tabpane">
