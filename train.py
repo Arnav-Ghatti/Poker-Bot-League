@@ -155,8 +155,13 @@ def main():
     args = ap.parse_args()
 
     workdir = ROOT / args.workdir
-    shutil.rmtree(workdir, ignore_errors=True)
-    workdir.mkdir(parents=True)
+    for _ in range(5):
+        shutil.rmtree(workdir, ignore_errors=True)
+        if not workdir.exists():
+            break
+        import time as _s
+        _s.sleep(0.5)
+    workdir.mkdir(parents=True, exist_ok=True)
 
     base_weights = load_weights(MYBOT / "weights.npz")
     rng = random.Random(args.seed)
