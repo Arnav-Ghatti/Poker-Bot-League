@@ -623,6 +623,12 @@ class PokerBot(Bot):
                 and hinfo.get("cat", 0) <= 1 and not hinfo.get("is_two_pair")
                 and not hinfo.get("is_set") and not hinfo.get("is_trips")):
             return teacher_action
+        # v13: do not let the neural net overrule a fold with a call vs a big bet
+        # when we only have one pair.
+        if (facing and teacher_cls == 0
+                and hinfo.get("cat", 0) <= 1
+                and (hsum.get("bet_frac") or 0) >= 0.60):
+            return teacher_action
         acting = self.nn is not None or self.explore > 0 or self.force_behavior_cls is not None
         if not acting and not self.record_samples:
             return teacher_action
@@ -887,6 +893,11 @@ class PokerBot(Bot):
             margin = 0.07 if hu else 0.10
         if not hu:
             margin += 0.05 * min(2, n_opp - 1)
+        # v13: one-pair hands get a tighter margin, especially vs big bets
+        if cat <= 1:
+            margin = min(margin, 0.04)
+            if bet_frac >= 0.60:
+                margin -= 0.05
         if facing_raise:
             margin += 0.065
         if bet_frac >= 0.90:
@@ -937,6 +948,10 @@ class PokerBot(Bot):
 
         if st == "river" and hinfo["playing_board"] and bet_frac >= 0.35:
             return fold() if not s.can_check else check()
+
+        # v13: with one pair, fold to a big bet unless equity is clearly above the line
+        if cat <= 1 and bet_frac >= 0.60 and eq < pot_odds + 0.06:
+            return check() if s.can_check else fold()
 
         if eq >= pot_odds + margin - implied_disc:
             return call()
