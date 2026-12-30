@@ -219,7 +219,7 @@ def main():
             # save best
             best_dir = ROOT / "best_bot"
             _rmtree(best_dir)
-            shutil.copytree(best[0], best_dir)
+            shutil.copytree(best[0], best_dir, dirs_exist_ok=True)
             print(f"  -> new best saved to best_bot/ ({best_score:+.1f})")
 
         # survivors (store params/weights only)
