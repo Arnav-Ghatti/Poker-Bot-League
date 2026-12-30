@@ -616,6 +616,13 @@ class PokerBot(Bot):
         self, s, binfo, hinfo, eq, hu, ip, spr, hsum, is_pfa, opp_st, prof, n_opp, facing, teacher_action
     ) -> dict:
         teacher_cls = self._action_class(teacher_action, facing)
+        # v12: do not let the neural net overrule a check with a bet on the turn
+        # when we only have one pair (pot control; avoids raising into better hands).
+        st = s.street
+        if (not facing and st == "turn" and teacher_cls == 0
+                and hinfo.get("cat", 0) <= 1 and not hinfo.get("is_two_pair")
+                and not hinfo.get("is_set") and not hinfo.get("is_trips")):
+            return teacher_action
         acting = self.nn is not None or self.explore > 0 or self.force_behavior_cls is not None
         if not acting and not self.record_samples:
             return teacher_action
