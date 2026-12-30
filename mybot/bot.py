@@ -12,6 +12,11 @@ from __future__ import annotations
 
 import random
 import sys
+from pathlib import Path
+
+import numpy as np
+
+from nn_policy import PolicyNet, build_features, legal_mask
 
 from eval_fast import (
     analyze_board,
@@ -55,6 +60,14 @@ class PokerBot(Bot):
         self.tracker = PlayerTracker(bb=100)
         self.my_id: str | None = None
         self.hands_total = 100
+        # v7: neural network policy (optional) and data-collection hooks
+        self.nn = PolicyNet.load(Path(__file__).resolve().parent / "weights.npz")
+        self.record_samples = False
+        self.explore = 0.0
+        self.force_behavior_cls: int | None = None
+        self.samples: list[dict] = []
+        self._hand_records: list[dict] = []
+        self._cur_seat = 0
 
     def on_start(self, info: dict) -> None:
         self.bb = int(info.get("big_blind", 100))
@@ -67,13 +80,21 @@ class PokerBot(Bot):
         self.tracker.my_id = self.my_id
 
     def on_hand_start(self, hand: dict) -> None:
-        pass
+        self._cur_seat = int(hand.get("seat", 0))
+        self._hand_records = []
 
     def on_hand_end(self, result: dict) -> None:
         try:
             self.tracker.update_hand(result)
         except Exception as e:
             print(f"tracker error: {e!r}", file=sys.stderr)
+        if self.record_samples and self._hand_records:
+            pay = result.get("payoffs") or []
+            payoff_bb = (pay[self._cur_seat] / self.bb) if self._cur_seat < len(pay) else 0.0
+            for rec in self._hand_records:
+                rec["payoff"] = float(payoff_bb)
+                self.samples.append(rec)
+        self._hand_records = []
 
     # ---------- helpers ----------
 
@@ -568,13 +589,71 @@ class PokerBot(Bot):
                 sims = min(560, int(sims * 1.3))
             eq = range_equity_mc(hole, board, opp_ranges, sims=sims, rng=self.rng)
 
-        if s.to_call > 0:
-            return self._postflop_facing_bet(
+        facing = s.to_call > 0
+        if facing:
+            teacher_action = self._postflop_facing_bet(
                 s, binfo, hinfo, eq, hu, ip, spr, hsum, opp_st, prof, n_opp, opp_strong_frac
             )
-        return self._postflop_checked_to(
-            s, binfo, hinfo, eq, hu, ip, spr, hsum, is_pfa, opp_st, prof, n_opp
+        else:
+            teacher_action = self._postflop_checked_to(
+                s, binfo, hinfo, eq, hu, ip, spr, hsum, is_pfa, opp_st, prof, n_opp
+            )
+        return self._nn_decide(
+            s, binfo, hinfo, eq, hu, ip, spr, hsum, is_pfa, opp_st, prof, n_opp, facing, teacher_action
         )
+
+    # ---------- v7 neural policy hook ----------
+
+    @staticmethod
+    def _action_class(action: dict, facing: bool) -> int:
+        kind = action.get("action")
+        if kind in ("raise", "allin", "bet"):
+            return 2
+        if kind == "call":
+            return 1 if facing else 0
+        return 0
+
+    def _action_for_class(self, s: State, cls: int, facing: bool) -> dict:
+        if cls == 1 and facing:
+            return call()
+        if cls == 2 and s.can_raise:
+            return self._bet_pot_frac(s, 0.85 if facing else 0.66)
+        if facing:
+            return fold() if s.legal.get("fold", True) else call()
+        return check()
+
+    def _nn_decide(
+        self, s, binfo, hinfo, eq, hu, ip, spr, hsum, is_pfa, opp_st, prof, n_opp, facing, teacher_action
+    ) -> dict:
+        teacher_cls = self._action_class(teacher_action, facing)
+        acting = self.nn is not None or self.explore > 0 or self.force_behavior_cls is not None
+        if not acting and not self.record_samples:
+            return teacher_action
+        mask = legal_mask(s)
+        x = None
+        if self.nn is not None or self.record_samples:
+            pct = hand_percentile(hand_key(s.hole_cards))
+            x = build_features(
+                s, self.bb, hinfo, binfo, eq, hu, ip, spr, hsum, is_pfa,
+                opp_st, prof, n_opp, pct,
+            )
+        if self.force_behavior_cls is not None:
+            behavior = self.force_behavior_cls
+        elif self.explore > 0 and self.rng.random() < self.explore:
+            legal_cls = [i for i in range(3) if mask[i] > 0]
+            behavior = legal_cls[self.rng.randrange(len(legal_cls))]
+        elif self.nn is not None:
+            behavior, _ = self.nn.choose(x, mask)
+        else:
+            behavior = teacher_cls
+        if self.record_samples and x is not None:
+            self._hand_records.append({
+                "x": x, "mask": mask, "teacher": teacher_cls, "behavior": behavior,
+                "hand": int(s.hand), "street": s.street, "facing": facing,
+            })
+        if behavior == teacher_cls:
+            return teacher_action
+        return self._action_for_class(s, behavior, facing)
 
     def _postflop_checked_to(
         self,
