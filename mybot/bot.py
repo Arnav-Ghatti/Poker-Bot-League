@@ -353,7 +353,7 @@ class PokerBot(Bot):
         if raises == 0 and limpers == 0:
             if seat == 1:
                 return check()
-            base_rfi = RFI_PCT.get(seat, 24.0) + 10.0  # v8: open wider (looser)
+            base_rfi = RFI_PCT.get(seat, 24.0)  # v10: play easy, fold more
             if behind and all(self._opp_stat(s, o).is_nit for o in behind):
                 base_rfi = min(74.0, base_rfi + 16.0)
             elif behind_prof["n_station"] >= 1 and seat in (4, 5, 0):
@@ -375,7 +375,7 @@ class PokerBot(Bot):
 
         # Case 2: Limped pot
         if raises == 0 and limpers >= 1:
-            iso_pct = RFI_PCT.get(seat, 24.0) + 10.0  # v8: isolate wider (looser)
+            iso_pct = RFI_PCT.get(seat, 24.0)  # v10: play easy, fold more
             if seat == 1:
                 iso_pct = 18.0
             has_station = all_prof["n_station"] >= 1
@@ -415,13 +415,7 @@ class PokerBot(Bot):
             if (raiser_st.is_station or raiser_st.is_maniac) and raise_bb < 7.0 and (pct <= 13.0 or hk in ("AQo", "AJs", "KQs")):
                 val_3b = True
 
-            bluff_3b = False
-            if not raiser_st.is_station and not raiser_st.is_random_like and callers_after_raise == 0:
-                bluff_set = THREE_BET_BLUFF_IP if is_ip else THREE_BET_BLUFF_OOP
-                if hk in bluff_set:
-                    freq = 0.36 if raiser_st.fold_to_3bet_r > 0.55 else 0.16
-                    if self.rng.random() < freq:
-                        bluff_3b = True
+            bluff_3b = False  # v10: no 3-bet bluffs, play easy
 
             if val_3b or bluff_3b:
                 mult = 3.0 if is_ip else 3.8
@@ -444,9 +438,9 @@ class PokerBot(Bot):
                 return fold()
 
             # Slightly tighter OOP vs EP opens to avoid reverse implied odds
-            call_pct = 38.0 if is_ip else 25.0  # v8: call wider (looser)
+            call_pct = 32.0 if is_ip else 20.0  # v10: tighter calling
             if first_raiser == 2 and not is_ip and seat != 1:
-                call_pct = 20.0
+                call_pct = 16.0
             if raiser_st.is_nit:
                 call_pct *= 0.70
             elif is_steal:
@@ -483,20 +477,14 @@ class PokerBot(Bot):
                 four_val = False
             if tb_st.is_maniac and hk in ("JJ", "TT", "AQs"):
                 four_val = True
-            four_bluff = (
-                hk in FOUR_BET_BLUFF
-                and not tb_st.is_nit
-                and not tb_st.is_station
-                and tb_st.three_bet_r > 0.08
-                and self.rng.random() < 0.28
-            )
+            four_bluff = False  # v10: no 4-bet bluffs
             if four_val or four_bluff:
                 if s.to_call >= s.my_stack * 0.32 or last_raise_amt >= 28 * bb:
                     return all_in() if s.can_raise else call()
                 mult = 2.4 if is_ip else 2.75
                 return self._safe_raise(s, last_raise_amt * mult)
 
-            call_pct = 20.0 if is_ip else 15.0  # v8: defend wider vs 3-bets
+            call_pct = 16.0 if is_ip else 12.0  # v10: tighter vs 3-bets
             if tb_st.is_nit:
                 call_pct = 7.5
             elif tb_st.is_maniac or tb_st.is_random_like:
@@ -706,9 +694,9 @@ class PokerBot(Bot):
             if st == "river":
                 if station_spot:
                     # Calling stations pay off massive river overbets!
-                    size = 1.75 if eq >= 0.94 else (1.28 if eq >= 0.88 else 0.92)
+                    size = 2.00 if eq >= 0.94 else (1.40 if eq >= 0.88 else 1.00)
                 elif eq >= 0.93 and hu and not nit_spot:
-                    size = 1.20 if self.rng.random() < 0.56 else 0.78
+                    size = 1.35 if self.rng.random() < 0.56 else 0.90
                 else:
                     size = 0.72 if not nit_spot else 0.55
                 return self._bet_pot_frac(s, size, jam_thresh=jt)
@@ -746,7 +734,7 @@ class PokerBot(Bot):
                 return self._bet_pot_frac(s, 0.35, jam_thresh=jt)
             # Disciplined polarized river bluff (never vs stations/randoms or multiway)
             if hu and not station_spot and not opp_st.is_random_like and eq < 0.28 and not hinfo["playing_board"]:
-                bluff_prob = 0.30 if nit_spot else 0.16
+                bluff_prob = 0.15 if nit_spot else 0.08
                 if hinfo["flush_blocker"]:
                     bluff_prob += 0.18
                 if binfo["high"] >= 11 or binfo["flush_possible"]:
@@ -801,7 +789,7 @@ class PokerBot(Bot):
             prev_aggr = hsum["prev_aggr"]
             if prev_aggr == s.seat or prev_aggr == -1:
                 scare = binfo["high"] >= 11 or binfo["flush_possible"]
-                bluff_p = 0.36 if nit_spot else 0.16
+                bluff_p = 0.18 if nit_spot else 0.08
                 if scare:
                     bluff_p += 0.10
                 if hinfo["gutshot"] or hinfo["flush_blocker"]:
@@ -883,12 +871,12 @@ class PokerBot(Bot):
                 return self._safe_raise(s, target)
 
         # ---------- CALL vs FOLD ----------
-        margin = 0.04
+        margin = 0.09
         if st == "river":
             # Bayesian equity already reflects opponent's polarized range, so tighten only slightly
-            margin = 0.035 if hu else 0.065
+            margin = 0.07 if hu else 0.10
         if not hu:
-            margin += 0.03 * min(2, n_opp - 1)
+            margin += 0.05 * min(2, n_opp - 1)
         if facing_raise:
             margin += 0.065
         if bet_frac >= 0.90:
