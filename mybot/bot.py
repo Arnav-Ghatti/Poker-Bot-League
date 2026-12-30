@@ -951,6 +951,9 @@ class PokerBot(Bot):
         if st == "river" and hinfo["playing_board"] and bet_frac >= 0.35:
             return fold() if not s.can_check else check()
 
+        # v19: weak one-pair hands fold to big bets unless equity is far above
+        if cat <= 1 and not is_strong and bet_frac >= 0.60 and eq < pot_odds + 0.30:
+            return check() if s.can_check else fold()
         # v15: with one pair, fold to a big bet unless equity is far above the line
         if cat <= 1 and bet_frac >= 1.00 and eq < pot_odds + 0.20:
             return check() if s.can_check else fold()
