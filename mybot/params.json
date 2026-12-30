@@ -1,0 +1,13 @@
+{
+  "preflop_suited_boost": 7.127140791872728,
+  "preflop_conn_boost": 5.620623170883055,
+  "preflop_gap2_boost": 2.8060159933412283,
+  "preflop_high_boost": 3.9531292665381907,
+  "raise_decay_k": 0.40262257097609605,
+  "three_bet_decay_k": 0.1122393834618626,
+  "aggression": 1.1659592066004245,
+  "risk_tolerance": 0.9349322770692905,
+  "nn_enabled": true,
+  "nn_threshold": 0.0,
+  "explore": 0.0
+}
