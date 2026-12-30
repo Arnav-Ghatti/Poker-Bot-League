@@ -10,6 +10,7 @@ v6 fixes over v5:
 """
 from __future__ import annotations
 
+import math
 import random
 import sys
 from pathlib import Path
@@ -28,6 +29,7 @@ from eval_fast import (
 from pokerbot import Bot, State, all_in, call, check, fold, raise_to, run
 from ranges import (
     BB_DEFEND_EXTRA,
+    RANK_VAL,
     FOUR_BET_BLUFF,
     FOUR_BET_VALUE,
     POSTFLOP_ORDER,
@@ -48,6 +50,14 @@ def _safe_int(val: float) -> int:
     if val != val:
         return 0
     return int(round(val))
+
+
+# Preflop playability tuning (lower percentile = stronger)
+PREFLOP_SUITED_BOOST = 10.0
+PREFLOP_CONN_BOOST = 6.0
+PREFLOP_GAP2_BOOST = 3.0
+PREFLOP_HIGH_BOOST = 4.0
+RAISE_DECAY_K = 0.45
 
 
 class PokerBot(Bot):
@@ -313,10 +323,33 @@ class PokerBot(Bot):
 
     # ---------- PREFLOP ----------
 
+    def _preflop_play_pct(self, hk: str, pct: float) -> float:
+        boost = 0.0
+        if len(hk) == 3 and hk[2] == "s":
+            boost += PREFLOP_SUITED_BOOST
+        if len(hk) >= 2 and hk[0] != hk[1]:
+            r0 = RANK_VAL[hk[0]]
+            r1 = RANK_VAL[hk[1]]
+            gap = abs(r0 - r1)
+            if gap == 1:
+                boost += PREFLOP_CONN_BOOST
+            elif gap == 2:
+                boost += PREFLOP_GAP2_BOOST
+            if min(r0, r1) >= RANK_VAL["T"]:
+                boost += PREFLOP_HIGH_BOOST
+        return max(0.0, pct - boost)
+
+    def _is_connector(self, hk: str, max_gap: int = 1) -> bool:
+        if len(hk) < 2 or hk[0] == hk[1]:
+            return False
+        gap = abs(RANK_VAL[hk[0]] - RANK_VAL[hk[1]])
+        return gap <= max_gap
+
     def _act_preflop(self, s: State) -> dict:
         bb = self.bb
         hk = hand_key(s.hole_cards)
         pct = hand_percentile(hk)
+        ppct = self._preflop_play_pct(hk, pct)
         seat = s.seat
         opps = self._active_opponents(s)
 
@@ -369,7 +402,7 @@ class PokerBot(Bot):
                 else:
                     open_bb = 3.0
 
-            if pct <= base_rfi:
+            if ppct <= base_rfi:
                 return self._safe_raise(s, open_bb * bb)
             return check() if s.can_check else fold()
 
@@ -389,15 +422,17 @@ class PokerBot(Bot):
                 elif pct <= 16.0:
                     iso_size += 1.0 * bb
 
-            if pct <= iso_pct:
+            if ppct <= iso_pct:
                 return self._safe_raise(s, iso_size)
             if s.can_check:
                 return check()
-            if seat == 0 and (pct <= 52.0 or hk in SPECULATIVE_CALL):
+            if seat == 0 and (ppct <= 52.0 or hk in SPECULATIVE_CALL or (hk.endswith('s') and s.to_call <= 2 * bb)):
                 return call()
             if hk in SPECULATIVE_CALL and s.to_call <= bb:
                 return call()
             if seat == 5 and pct <= 36.0 and s.to_call <= bb:
+                return call()
+            if (hk.endswith('s') or self._is_connector(hk, 2)) and s.to_call <= bb and s.my_stack >= s.to_call * 10:
                 return call()
             return fold()
 
@@ -458,11 +493,16 @@ class PokerBot(Bot):
                 else:
                     call_pct = max(14.0, 22.0 - (raise_bb - 3.5) * 2.5)
 
-            if pct <= call_pct and s.to_call <= max(5.5 * bb, 0.25 * s.pot + 2 * bb):
+            # Exponential decay of hand value as the raise grows
+            call_pct = call_pct * math.exp(-RAISE_DECAY_K * max(0.0, raise_bb - 2.5))
+
+            if ppct <= call_pct and s.to_call <= max(5.5 * bb, 0.25 * s.pot + 2 * bb):
                 return call()
             if hk in SPECULATIVE_CALL and s.to_call <= 4.0 * bb and s.my_stack >= s.to_call * 14:
                 return call()
-            if pot_odds <= 0.32 and pct <= 62.0:
+            if (hk.endswith('s') or self._is_connector(hk, 2)) and s.to_call <= 2.0 * bb and s.my_stack >= s.to_call * 10:
+                return call()
+            if pot_odds <= 0.32 and ppct <= 62.0:
                 return call()
             return fold()
 
@@ -489,9 +529,12 @@ class PokerBot(Bot):
                 call_pct = 7.5
             elif tb_st.is_maniac or tb_st.is_random_like:
                 call_pct = 20.0
-            if s.to_call <= 13 * bb and (pct <= call_pct or (hk in ("77", "88", "99", "ATs", "KJs", "QJs", "JTs") and is_ip)):
+            # decay with 3-bet size
+            three_bet_bb = last_raise_amt / bb
+            call_pct = call_pct * math.exp(-0.20 * max(0.0, three_bet_bb - 8.0))
+            if s.to_call <= 13 * bb and (ppct <= call_pct or (hk in ("77", "88", "99", "ATs", "KJs", "QJs", "JTs") and is_ip)):
                 return call()
-            if s.to_call <= 8 * bb and pct <= 22.0 and pot_odds <= 0.34:
+            if s.to_call <= 8 * bb and ppct <= 22.0 and pot_odds <= 0.34:
                 return call()
             if pct <= 2.0:
                 return call()
