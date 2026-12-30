@@ -353,7 +353,7 @@ class PokerBot(Bot):
         if raises == 0 and limpers == 0:
             if seat == 1:
                 return check()
-            base_rfi = RFI_PCT.get(seat, 24.0)
+            base_rfi = RFI_PCT.get(seat, 24.0) + 10.0  # v8: open wider (looser)
             if behind and all(self._opp_stat(s, o).is_nit for o in behind):
                 base_rfi = min(74.0, base_rfi + 16.0)
             elif behind_prof["n_station"] >= 1 and seat in (4, 5, 0):
@@ -375,7 +375,7 @@ class PokerBot(Bot):
 
         # Case 2: Limped pot
         if raises == 0 and limpers >= 1:
-            iso_pct = RFI_PCT.get(seat, 24.0)
+            iso_pct = RFI_PCT.get(seat, 24.0) + 10.0  # v8: isolate wider (looser)
             if seat == 1:
                 iso_pct = 18.0
             has_station = all_prof["n_station"] >= 1
@@ -437,14 +437,14 @@ class PokerBot(Bot):
                 return self._safe_raise(s, target)
 
             if raise_bb >= 7.0:
-                if pct <= 11.0 or (hk in ("77", "88", "99", "AJs", "KQs") and raise_bb <= 12.0):
+                if pct <= 13.0 or (hk in ("77", "88", "99", "AJs", "KQs") and raise_bb <= 12.0):
                     return call()
                 return fold()
 
             # Slightly tighter OOP vs EP opens to avoid reverse implied odds
-            call_pct = 24.0 if is_ip else 15.5
+            call_pct = 38.0 if is_ip else 25.0  # v8: call wider (looser)
             if first_raiser == 2 and not is_ip and seat != 1:
-                call_pct = 12.5
+                call_pct = 20.0
             if raiser_st.is_nit:
                 call_pct *= 0.70
             elif is_steal:
@@ -466,7 +466,7 @@ class PokerBot(Bot):
                 return call()
             if hk in SPECULATIVE_CALL and s.to_call <= 4.0 * bb and s.my_stack >= s.to_call * 14:
                 return call()
-            if pot_odds <= 0.22 and pct <= 48.0:
+            if pot_odds <= 0.32 and pct <= 62.0:
                 return call()
             return fold()
 
@@ -494,7 +494,7 @@ class PokerBot(Bot):
                 mult = 2.4 if is_ip else 2.75
                 return self._safe_raise(s, last_raise_amt * mult)
 
-            call_pct = 14.0 if is_ip else 10.0
+            call_pct = 20.0 if is_ip else 15.0  # v8: defend wider vs 3-bets
             if tb_st.is_nit:
                 call_pct = 7.5
             elif tb_st.is_maniac or tb_st.is_random_like:
