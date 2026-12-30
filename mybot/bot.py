@@ -710,6 +710,9 @@ class PokerBot(Bot):
 
         # ---------- STRONG MADE VALUE ----------
         if is_strong_made or eq >= 0.72:
+            # v11: pot control on turn with one-pair hands (no betting into a check)
+            if st == "turn" and cat <= 1 and not hinfo.get("is_two_pair") and not station_spot and eq < 0.92:
+                return check()
             if st == "river":
                 if cat <= 1 and (binfo["four_flush"] or binfo["four_straight"]) and not station_spot:
                     return check()
