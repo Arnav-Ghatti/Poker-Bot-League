@@ -107,31 +107,48 @@ class OppStats:
         return self._rate(self.river_weak_bets, self.river_showdowns, 0.22, 6.0)
 
     @property
+    def is_tag(self) -> bool:
+        """Tight-aggressive regular (TAG): tighter range but high postflop aggression."""
+        if self.hands < 10:
+            return False
+        if 0.13 <= self.vpip_r < 0.32 and self.af > 1.55:
+            return True
+        if self.vpip_r < 0.30 and self.pfr_r > 0.14 and self.af > 1.35:
+            return True
+        return False
+
+    @property
     def is_station(self) -> bool:
         """Calling station / fish: plays lots of hands, rarely folds postflop, low aggression."""
+        if self.is_tag or self.is_maniac:
+            return False
         return (
-            (self.hands >= 10 and self.vpip_r > 0.48 and self.af < 1.05 and self.fold_post_r < 0.28)
+            (self.hands >= 8 and self.vpip_r > 0.48 and self.af < 1.05 and self.fold_post_r < 0.28)
             or (self.fold_to_cbet_opps >= 5 and self.fold_to_cbet_r < 0.25 and self.af < 1.2)
-            or (self.hands >= 12 and self.vpip_r > 0.62 and self.pfr_r < 0.14)
+            or (self.hands >= 10 and self.vpip_r > 0.62 and self.pfr_r < 0.14)
         )
 
     @property
     def is_nit(self) -> bool:
-        """Tight / passive-nit: plays few hands and folds frequently."""
+        """Tight passive nit: plays few hands, folds frequently, low aggression."""
+        if self.is_tag or self.is_maniac:
+            return False
         return (
-            (self.hands >= 12 and self.vpip_r < 0.22)
-            or (self.fold_to_cbet_opps >= 5 and self.fold_to_cbet_r > 0.58)
-            or (self.hands >= 12 and self.vpip_r < 0.28 and self.fold_post_r > 0.48)
+            (self.hands >= 8 and self.vpip_r < 0.22 and self.af <= 1.6)
+            or (self.fold_to_cbet_opps >= 5 and self.fold_to_cbet_r > 0.58 and self.af <= 1.6)
+            or (self.hands >= 8 and self.vpip_r < 0.28 and self.fold_post_r > 0.48 and self.af <= 1.6 and self.pfr_r < 0.18)
         )
 
     @property
     def is_maniac(self) -> bool:
-        """Overly aggressive / LAG / maniac / random bluffer."""
+        """Loose-aggressive / maniac / random bluffer (never a tight TAG)."""
+        if self.is_tag:
+            return False
         return (
-            (self.hands >= 10 and self.af > 2.4)
-            or (self.hands >= 12 and self.pfr_r > 0.34 and self.vpip_r > 0.40)
-            or (self.three_bet_opps >= 5 and self.three_bet_r > 0.18)
-            or (self.river_showdowns >= 4 and self.river_bluff_r > 0.42)
+            (self.hands >= 8 and self.af > 2.4 and self.vpip_r >= 0.30)
+            or (self.hands >= 10 and self.pfr_r > 0.34 and self.vpip_r > 0.40)
+            or (self.three_bet_opps >= 5 and self.three_bet_r > 0.18 and self.vpip_r >= 0.28)
+            or (self.river_showdowns >= 4 and self.river_bluff_r > 0.42 and self.vpip_r >= 0.30)
         )
 
     @property

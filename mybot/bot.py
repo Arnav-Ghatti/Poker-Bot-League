@@ -1,10 +1,12 @@
-"""Competitive 6-max NLHE bot (v5) for the College Poker Bot League.
+"""Competitive 6-max NLHE bot (v6) for the College Poker Bot League.
 
-Best of both worlds (v3 station exploitation + v4 thinking-opponent discipline):
-- Big uncapped value 3-bets vs detected stations/random; disciplined 26bb 3-bet cap vs regs/nits (except AA/KK/AKs)
-- Aggressive value sizing & thinner river value vs calling stations (1.75x/1.25x/0.90x river value!)
-- Scary-board & multiway one-pair discipline vs non-stations (prevents 100bb spews vs thinking bots)
-- Higher Monte Carlo precision (450 sims, 550 on big bets) while staying ~20x faster than the 100ms/hand bank
+v6 fixes over v5:
+- Opponent types are mutually exclusive: adds is_tag (tight-aggressive), and a tight
+  player with high AF is no longer labeled both nit and maniac.
+- Postflop range narrowing respects is_tag / is_nit correctly after big raises.
+- River strong-hand call override has an equity sanity check, so we do not blindly
+  call off when Bayesian equity is far below pot odds.
+- Non-fixed RNG seed and faster opponent-type detection.
 """
 from __future__ import annotations
 
@@ -49,7 +51,7 @@ class PokerBot(Bot):
         self.sb = 50
         self.n = 6
         self.stack0 = 10_000
-        self.rng = random.Random(20261229)
+        self.rng = random.Random()
         self.tracker = PlayerTracker(bb=100)
         self.my_id: str | None = None
         self.hands_total = 100
@@ -220,11 +222,12 @@ class PokerBot(Bot):
 
     def _table_profile(self, s: State, opps: list[int]) -> dict:
         if not opps:
-            return {"n_station": 0, "n_nit": 0, "n_maniac": 0, "avg_vpip": 0.28, "avg_ftcb": 0.44}
+            return {"n_station": 0, "n_nit": 0, "n_tag": 0, "n_maniac": 0, "avg_vpip": 0.28, "avg_ftcb": 0.44}
         sts = [self._opp_stat(s, o) for o in opps]
         return {
             "n_station": sum(1 for st in sts if st.is_station),
             "n_nit": sum(1 for st in sts if st.is_nit),
+            "n_tag": sum(1 for st in sts if st.is_tag),
             "n_maniac": sum(1 for st in sts if st.is_maniac),
             "avg_vpip": sum(st.vpip_r for st in sts) / len(sts),
             "avg_ftcb": sum(st.fold_to_cbet_r for st in sts) / len(sts),
@@ -255,6 +258,20 @@ class PokerBot(Bot):
                 return 0.0, max(6.0, min(high_pct * 0.55, 16.0))
             if raises == 1:
                 return 0.0, max(8.0, min(high_pct * 0.68, 22.0))
+
+        if ost.is_tag:
+            # TAG raises are value-heavy: tighten more than an unknown player.
+            if raises >= 3:
+                return 0.0, max(6.0, min(high_pct * 0.40, 14.0))
+            if raises == 2:
+                return 0.0, max(8.0, min(high_pct * 0.55, 20.0))
+            if raises == 1 and (big_bet or river_bet):
+                return 0.0, max(10.0, min(high_pct * 0.68, 28.0))
+            if raises == 1:
+                return 0.0, max(10.0, min(high_pct * 0.75, 32.0))
+            if calls >= 2:
+                return low_pct, max(low_pct + 15.0, high_pct * 0.78)
+            return low_pct, high_pct
 
         if raises >= 3:
             return 0.0, max(6.0, min(high_pct * 0.42, 15.0))
@@ -825,7 +842,16 @@ class PokerBot(Bot):
             elif hinfo["gutshot"] and hinfo["overcards"] >= 1 and st == "flop":
                 implied_disc = 0.035
 
-        if is_strong and bet_frac <= 0.58 and not (opp_st.is_nit and facing_raise and cat <= 1):
+        strong_override = is_strong and bet_frac <= 0.58 and not (
+            opp_st.is_nit and facing_raise and cat <= 1
+        )
+        if st == "river" and strong_override:
+            # Bayesian river equity is crushed: do not override pot odds blindly.
+            if facing_raise and eq < pot_odds + 0.02:
+                strong_override = False
+            elif eq < pot_odds - 0.04:
+                strong_override = False
+        if strong_override:
             return call()
         if eq >= 0.42 and spr <= 0.45:
             return call()
