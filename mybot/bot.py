@@ -401,6 +401,8 @@ class PokerBot(Bot):
         bb = self.bb
         hk = hand_key(s.hole_cards)
         group = self._hand_group(hk)
+        pct = hand_percentile(hk)
+        ppct = self._preflop_play_pct(hk, pct)
         seat = s.seat
 
         raises = 0
@@ -422,6 +424,19 @@ class PokerBot(Bot):
                 if raises == 0:
                     limpers += 1
 
+        # Late positions: keep v31-style wide opens for any hand.
+        if seat in (0, 4, 5) and raises == 0 and limpers == 0:
+            base_rfi = RFI_PCT.get(seat, 24.0)
+            if ppct <= base_rfi * self.risk_tolerance:
+                open_bb = 2.5 if seat in (4, 5) else 3.0
+                return self._safe_raise(s, open_bb * bb)
+            return check() if s.can_check else fold()
+
+        # Late positions: call cheap limped pots with playable hands.
+        if seat in (0, 4, 5) and raises == 0 and limpers >= 1 and s.to_call <= 2 * bb and s.my_stack >= s.to_call * 10:
+            if hk.endswith("s") or self._is_connector(hk, 2) or ppct <= 52.0:
+                return call() if s.can_call else (check() if s.can_check else fold())
+
         # Unknown hand: fold unless we can check for free
         if group is None:
             return check() if s.can_check else fold()
@@ -442,6 +457,10 @@ class PokerBot(Bot):
                 return self._safe_raise(s, 3.0 * bb)
             if group in ("premium", "solid"):
                 return self._safe_raise(s, (3.0 + limpers) * bb)
+            # Late positions: call cheap limped pots with playable hands.
+            if seat in (0, 4, 5) and s.to_call <= 2 * bb and s.my_stack >= s.to_call * 10:
+                if hk.endswith("s") or self._is_connector(hk, 2) or ppct <= 52.0:
+                    return call() if s.can_call else (check() if s.can_check else fold())
             if s.can_check:
                 return check()
             return fold()
@@ -456,6 +475,17 @@ class PokerBot(Bot):
             if group == "solid":
                 if s.can_check:
                     return check()
+                return call() if s.can_call else fold()
+            # Playable speculative / suited hands with a good price (late positions / BB only).
+            if seat in (0, 1, 4, 5) and (group == "speculative" or hk in SPECULATIVE_CALL
+                    or hk.endswith("s") or self._is_connector(hk, 2)):
+                if s.to_call <= 4 * bb and s.my_stack >= s.to_call * 14:
+                    return call() if s.can_call else fold()
+                if s.to_call <= 2 * bb and s.my_stack >= s.to_call * 10:
+                    return call() if s.can_call else fold()
+            # Cheap pot odds for any hand.
+            pot_odds = s.to_call / max(1, s.pot + s.to_call)
+            if s.to_call <= 2 * bb and pot_odds <= 0.32:
                 return call() if s.can_call else fold()
             return fold()
 

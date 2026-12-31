@@ -9,5 +9,6 @@
   "risk_tolerance": 0.9349322770692905,
   "nn_enabled": true,
   "nn_threshold": 0.0,
-  "explore": 0.0
+  "explore": 0.0,
+  "bluff_catch_weight": 1.25
 }
