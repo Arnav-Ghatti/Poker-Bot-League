@@ -72,6 +72,16 @@ PREFLOP_CONN_BOOST = float(_p("preflop_conn_boost", 6.0))
 PREFLOP_GAP2_BOOST = float(_p("preflop_gap2_boost", 3.0))
 PREFLOP_HIGH_BOOST = float(_p("preflop_high_boost", 4.0))
 RAISE_DECAY_K = float(_p("raise_decay_k", 0.45))
+BLUFF_CATCH_WEIGHT = float(_p("bluff_catch_weight", 1.0))
+
+# v33 hand groups (Annie Duke style): premium / solid / speculative.
+_PREMIUM_HANDS = {"AA", "KK", "QQ", "AKo", "AKs"}
+_SOLID_HANDS = {"JJ", "TT", "99", "88", "77", "AQs", "AJs"}
+_SPECULATIVE_HANDS = {
+    "66", "55", "44", "33", "22",
+    "A2s", "A3s", "A4s", "A5s", "A6s", "A7s", "A8s", "A9s", "ATs",
+    "KQs", "QJs", "JTs", "T9s", "98s", "87s", "76s", "65s", "54s", "43s", "32s",
+}
 THREE_BET_DECAY_K = float(_p("three_bet_decay_k", 0.20))
 
 
@@ -94,6 +104,7 @@ class PokerBot(Bot):
         self.nn = PolicyNet.load(Path(__file__).resolve().parent / "weights.npz") if self.nn_enabled else None
         self.record_samples = False
         self.explore = float(_p("explore", 0.0))
+        self.bluff_catch_weight = float(_p("bluff_catch_weight", 1.0))
         self.force_behavior_cls: int | None = None
         self.samples: list[dict] = []
         self._hand_records: list[dict] = []
@@ -377,19 +388,24 @@ class PokerBot(Bot):
         gap = abs(RANK_VAL[hk[0]] - RANK_VAL[hk[1]])
         return gap <= max_gap
 
+    def _hand_group(self, hk: str) -> str | None:
+        if hk in _PREMIUM_HANDS:
+            return "premium"
+        if hk in _SOLID_HANDS:
+            return "solid"
+        if hk in _SPECULATIVE_HANDS:
+            return "speculative"
+        return None
+
     def _act_preflop(self, s: State) -> dict:
         bb = self.bb
         hk = hand_key(s.hole_cards)
-        pct = hand_percentile(hk)
-        ppct = self._preflop_play_pct(hk, pct)
+        group = self._hand_group(hk)
         seat = s.seat
-        opps = self._active_opponents(s)
 
         raises = 0
         limpers = 0
-        callers_after_raise = 0
         first_raiser = -1
-        last_raiser = -1
         last_raise_amt = bb
         for h in s.history:
             if h["street"] != "preflop":
@@ -405,191 +421,71 @@ class PokerBot(Bot):
             elif act == "call":
                 if raises == 0:
                     limpers += 1
-                else:
-                    callers_after_raise += 1
 
-        pre_order = [2, 3, 4, 5, 0, 1]
-        my_idx = pre_order.index(seat)
-        behind = [o for o in pre_order[my_idx + 1:] if not s.folded[o]]
-        behind_prof = self._table_profile(s, behind)
-        all_prof = self._table_profile(s, opps)
+        # Unknown hand: fold unless we can check for free
+        if group is None:
+            return check() if s.can_check else fold()
 
         # Case 1: Unopened pot
         if raises == 0 and limpers == 0:
             if seat == 1:
                 return check()
-            base_rfi = RFI_PCT.get(seat, 24.0)  # v10: play easy, fold more
-            if behind and all(self._opp_stat(s, o).is_nit for o in behind):
-                base_rfi = min(74.0, base_rfi + 16.0)
-            elif behind_prof["n_station"] >= 1 and seat in (4, 5, 0):
-                base_rfi = max(20.0, base_rfi - 5.0)
-
-            open_bb = 2.5 if seat in (4, 5) else 3.0 if seat == 0 else 2.75
-            if behind_prof["n_station"] >= 1:
-                # Stations call big opens just as much as small ones -> extract maximum EV!
-                if pct <= 10.0:
-                    open_bb = 4.5
-                elif pct <= 20.0:
-                    open_bb = 3.75
-                else:
-                    open_bb = 3.0
-
-            if ppct <= base_rfi * self.risk_tolerance:
-                return self._safe_raise(s, open_bb * bb)
+            if group in ("premium", "solid"):
+                return self._safe_raise(s, 3.0 * bb)
+            if group == "speculative" and seat in (3, 4, 5):
+                return self._safe_raise(s, 3.0 * bb)
             return check() if s.can_check else fold()
 
         # Case 2: Limped pot
         if raises == 0 and limpers >= 1:
-            iso_pct = RFI_PCT.get(seat, 24.0)  # v10: play easy, fold more
-            if seat == 1:
-                iso_pct = 18.0
-            has_station = all_prof["n_station"] >= 1
-            if has_station:
-                iso_pct = min(28.0, iso_pct * 0.92)
-            is_oop = seat in (0, 1)
-            iso_size = (3.5 + 1.0 * limpers + (0.75 if is_oop else 0.0)) * bb
-            if has_station:
-                if pct <= 8.0:
-                    iso_size += 2.0 * bb
-                elif pct <= 16.0:
-                    iso_size += 1.0 * bb
-
-            if ppct <= iso_pct * self.risk_tolerance:
-                return self._safe_raise(s, iso_size)
+            if seat == 1 and group in ("premium", "solid"):
+                return self._safe_raise(s, 3.0 * bb)
+            if group in ("premium", "solid"):
+                return self._safe_raise(s, (3.0 + limpers) * bb)
             if s.can_check:
                 return check()
-            if seat == 0 and (ppct <= 52.0 or hk in SPECULATIVE_CALL or (hk.endswith('s') and s.to_call <= 2 * bb)):
-                return call()
-            if hk in SPECULATIVE_CALL and s.to_call <= bb:
-                return call()
-            if seat == 5 and pct <= 36.0 and s.to_call <= bb:
-                return call()
-            if (hk.endswith('s') or self._is_connector(hk, 2)) and s.to_call <= bb and s.my_stack >= s.to_call * 10:
-                return call()
             return fold()
 
         # Case 3: Facing a single open raise
         if raises == 1:
-            raiser_st = self._opp_stat(s, first_raiser)
-            is_steal = first_raiser in (4, 5, 0)
-            is_ip = POSTFLOP_ORDER.get(seat, seat) > POSTFLOP_ORDER.get(first_raiser, first_raiser)
-            raise_bb = last_raise_amt / bb
-            pot_odds = s.to_call / max(1, s.pot + s.to_call)
-
-            val_3b = hk in THREE_BET_VALUE or (pct <= 6.5 and raise_bb < 7.0)
-            if raiser_st.is_nit and hk in ("TT", "AQs"):
-                val_3b = False
-            if (raiser_st.is_station or raiser_st.is_maniac) and raise_bb < 7.0 and (pct <= 13.0 or hk in ("AQo", "AJs", "KQs")):
-                val_3b = True
-
-            bluff_3b = False  # v10: no 3-bet bluffs, play easy
-
-            if val_3b or bluff_3b:
-                mult = 3.0 if is_ip else 3.8
-                if raiser_st.is_station or raiser_st.is_random_like:
-                    mult = 4.0 if is_ip else 4.5
-                    target = max(s.min_raise, last_raise_amt * mult + callers_after_raise * last_raise_amt)
-                else:
-                    target = max(s.min_raise, last_raise_amt * mult + callers_after_raise * min(last_raise_amt, 5 * bb))
-                    if hk not in ("AA", "KK", "AKs"):
-                        target = min(target, 26.0 * bb)
-                if target >= s.my_bet + s.my_stack * 0.65:
-                    return all_in() if s.can_raise else call()
+            if group == "premium":
+                target = s.pot / 3.0 + bb
+                if target < s.min_raise:
+                    target = s.min_raise
                 return self._safe_raise(s, target)
-
-            if raise_bb >= 7.0:
-                # v9: only true premiums (or a top-5% hand vs a 12bb-or-less open)
-                # call an all-in sized open; KQo/KJs/AJo no longer qualify.
-                if hk in ("AA", "KK", "QQ", "AKs", "AKo") or (pct <= 5.0 and raise_bb <= 12.0):
-                    return call()
-                return fold()
-
-            # Slightly tighter OOP vs EP opens to avoid reverse implied odds
-            call_pct = 32.0 if is_ip else 20.0  # v10: tighter calling
-            if first_raiser == 2 and not is_ip and seat != 1:
-                call_pct = 16.0
-            if raiser_st.is_nit:
-                call_pct *= 0.70
-            elif is_steal:
-                call_pct += 6.0
-            if raiser_st.is_maniac or raiser_st.is_random_like:
-                call_pct += 9.0
-
-            if seat == 1:
-                if raise_bb <= 2.6:
-                    call_pct = max(call_pct, 48.0 if is_steal else 32.0)
-                    if hk in BB_DEFEND_EXTRA and callers_after_raise == 0:
-                        return call()
-                elif raise_bb <= 3.5:
-                    call_pct = max(call_pct, 34.0 if is_steal else 24.0)
-                else:
-                    call_pct = max(14.0, 22.0 - (raise_bb - 3.5) * 2.5)
-
-            # Exponential decay of hand value as the raise grows
-            call_pct = call_pct * math.exp(-RAISE_DECAY_K * max(0.0, raise_bb - 2.5))
-
-            if ppct <= call_pct * self.risk_tolerance and s.to_call <= max(5.5 * bb, 0.25 * s.pot + 2 * bb):
-                return call()
-            if hk in SPECULATIVE_CALL and s.to_call <= 4.0 * bb and s.my_stack >= s.to_call * 14:
-                return call()
-            if (hk.endswith('s') or self._is_connector(hk, 2)) and s.to_call <= 2.0 * bb and s.my_stack >= s.to_call * 10:
-                return call()
-            if pot_odds <= 0.32 and ppct <= 62.0:
-                return call()
+            if group == "solid":
+                if s.can_check:
+                    return check()
+                return call() if s.can_call else fold()
             return fold()
 
         # Case 4: Facing a 3-bet
         if raises == 2:
-            tb_st = self._opp_stat(s, last_raiser)
-            pot_odds = s.to_call / max(1, s.pot + s.to_call)
-            is_ip = POSTFLOP_ORDER.get(seat, seat) > POSTFLOP_ORDER.get(last_raiser, last_raiser)
-
-            four_val = hk in FOUR_BET_VALUE
-            if tb_st.is_nit and hk == "AKo":
-                four_val = False
-            if tb_st.is_maniac and hk in ("JJ", "TT", "AQs"):
-                four_val = True
-            four_bluff = False  # v10: no 4-bet bluffs
-            if four_val or four_bluff:
-                if s.to_call >= s.my_stack * 0.32 or last_raise_amt >= 28 * bb:
-                    return all_in() if s.can_raise else call()
-                mult = 2.4 if is_ip else 2.75
-                return self._safe_raise(s, last_raise_amt * mult)
-
-            call_pct = 16.0 if is_ip else 12.0  # v10: tighter vs 3-bets
-            if tb_st.is_nit:
-                call_pct = 7.5
-            elif tb_st.is_maniac or tb_st.is_random_like:
-                call_pct = 20.0
-            # decay with 3-bet size
-            three_bet_bb = last_raise_amt / bb
-            call_pct = call_pct * math.exp(-0.20 * max(0.0, three_bet_bb - 8.0))
-            if s.to_call <= 13 * bb and (ppct <= call_pct * self.risk_tolerance or (hk in ("77", "88", "99", "ATs", "KJs", "QJs", "JTs") and is_ip)):
+            if group == "premium":
+                if s.can_raise:
+                    return all_in()
                 return call()
-            if s.to_call <= 8 * bb and ppct <= 22.0 and pot_odds <= 0.34:
-                return call()
-            if pct <= 2.0:
-                return call()
-            return fold()
-
-        # Case 5: Facing a 4-bet+
-        aggr_st = self._opp_stat(s, last_raiser)
-        if hk in ("AA", "KK"):
-            return all_in() if s.can_raise else call()
-        if hk == "AKs" and not aggr_st.is_nit:
-            return all_in() if s.can_raise else call()
-        if hk == "QQ":
-            if aggr_st.is_nit and s.to_call > 45 * bb:
+            if group == "solid":
+                if s.to_call <= 12 * bb:
+                    return call()
                 return fold()
-            return all_in() if (aggr_st.is_maniac and s.can_raise) else call()
-        if hk == "AKo":
-            if aggr_st.is_maniac or s.to_call <= 32 * bb:
+            return fold()
+
+        # Case 5: Facing a 4-bet or more
+        if group == "premium":
+            if hk in ("AA", "KK", "AKs", "AKo"):
+                if s.can_raise:
+                    return all_in()
+                return call()
+            if hk == "QQ":
+                if s.to_call <= 45 * bb:
+                    return call()
+                return fold()
+            return fold()
+        if group == "solid":
+            if s.to_call <= 10 * bb:
                 return call()
             return fold()
-        if hk == "JJ" and (aggr_st.is_maniac or s.to_call <= 22 * bb):
-            return call()
-        if s.to_call / max(1, s.pot + s.to_call) <= 0.25 and pct <= 12.0:
-            return call()
         return fold()
 
     # ---------- POSTFLOP ----------
@@ -1019,6 +915,10 @@ class PokerBot(Bot):
                 margin -= 0.035
         elif opp_st.is_random_like:
             margin -= 0.05
+
+        # v33: catch bluffs from opponents with high bluff score
+        if getattr(opp_st, "bluff_score", 0.0) > 0.35:
+            margin -= 0.05 * self.bluff_catch_weight
 
         if st == "river" and hinfo["flush_blocker"] and eq >= pot_odds - 0.02:
             margin -= 0.035

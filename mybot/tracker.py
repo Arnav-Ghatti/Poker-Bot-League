@@ -19,6 +19,7 @@ class OppStats:
         "big_bet_calls", "big_bet_folds",
         "total_bet_frac", "bet_frac_count",
         "fold_to_steal_opps", "fold_to_steal",
+        "agg_hands", "agg_lost",
     )
 
     def __init__(self) -> None:
@@ -52,6 +53,8 @@ class OppStats:
         self.bet_frac_count = 0
         self.fold_to_steal_opps = 0
         self.fold_to_steal = 0
+        self.agg_hands = 0
+        self.agg_lost = 0
 
     def _rate(self, num: float, den: float, prior_mean: float, prior_w: float) -> float:
         return (num + prior_mean * prior_w) / (den + prior_w)
@@ -105,6 +108,14 @@ class OppStats:
     @property
     def river_bluff_r(self) -> float:
         return self._rate(self.river_weak_bets, self.river_showdowns, 0.22, 6.0)
+
+    @property
+    def bluff_score(self) -> float:
+        return self._rate(self.agg_lost, self.agg_hands, 0.25, 6.0)
+
+    @property
+    def aggression_score(self) -> float:
+        return self.af
 
     @property
     def is_tag(self) -> bool:
@@ -203,6 +214,7 @@ class PlayerTracker:
         saw_flop = [True] * n
         folded = [False] * n
         river_bet_by = [False] * n
+        raised_hand = [False] * n
 
         # Track street progression for c-bet and fold-to-cbet
         flop_bets = 0
@@ -251,6 +263,7 @@ class PlayerTracker:
                             faced_3bet[s] = True
                             ost.fold_to_3bet_opps += 1
                 elif act == "raise":
+                    raised_hand[s] = True
                     if ost is not None:
                         if not vpip_done[s]:
                             ost.vpip += 1
@@ -305,6 +318,7 @@ class PlayerTracker:
                     if ost is not None:
                         ost.post_call += 1
                 elif act == "raise":
+                    raised_hand[s] = True
                     if ost is not None:
                         ost.post_bet_raise += 1
 
@@ -334,3 +348,15 @@ class PlayerTracker:
                             # High card or playing the board or weak bottom pair
                             if cat == 0 or cat == b_cat:
                                 ost.river_weak_bets += 1
+
+        # Aggressive-hand tracking for bluff scoring
+        for s in range(n):
+            pid = players[s]
+            if pid == self.my_id:
+                continue
+            if not raised_hand[s]:
+                continue
+            ost = self.get(pid)
+            ost.agg_hands += 1
+            if s < len(payoffs) and payoffs[s] < 0:
+                ost.agg_lost += 1
