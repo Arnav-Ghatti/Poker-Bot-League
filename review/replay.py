@@ -143,27 +143,60 @@ def _clean(obj):
 def _deal_cards(row: dict, rng: random.Random):
     seat = int(row["seat"])
     hole: list = [None] * lp.N
-    hole[seat] = list(row["hole_cards"])
+    known: list[bool] = [False] * lp.N
+    raw_hole = row.get("hole_cards")
+
+    # A local play log can carry every seat's hole cards:
+    #   hole_cards = [["As", "Kd"], ...] or {"0": [...], ...}
+    full = None
+    if isinstance(raw_hole, list) and len(raw_hole) == lp.N and all(
+            isinstance(x, (list, tuple)) and len(x) == 2 for x in raw_hole):
+        full = [list(x) for x in raw_hole]
+    elif isinstance(raw_hole, dict):
+        cand = [None] * lp.N
+        got = False
+        for k, v in raw_hole.items():
+            try:
+                s = int(k)
+            except Exception:
+                continue
+            if 0 <= s < lp.N and isinstance(v, (list, tuple)) and len(v) == 2:
+                cand[s] = list(v)
+                got = True
+        if got:
+            full = cand
+    if full is not None:
+        for s, cards in enumerate(full):
+            if cards is not None:
+                hole[s] = list(cards)
+                known[s] = True
+    elif isinstance(raw_hole, list) and len(raw_hole) == 2:
+        hole[seat] = list(raw_hole)
+        known[seat] = True
+
     board_log = list(row.get("board") or [])
     shown = {}
     for k, v in (row.get("shown") or {}).items():
         s = int(k)
         if s != seat and isinstance(v, list) and len(v) == 2:
             shown[s] = list(v)
-    used = set(hole[seat]) | set(board_log)
-    for cards in shown.values():
-        used |= set(cards)
+    for s, cards in shown.items():
+        hole[s] = cards
+        known[s] = True
+
+    used = set(board_log)
+    for cards in hole:
+        if cards is not None:
+            used |= set(cards)
     deck = [c for c in lp.DECK if c not in used]
     rng.shuffle(deck)
     for s in range(lp.N):
-        if s != seat and s not in shown:
+        if hole[s] is None:
             hole[s] = [deck.pop(), deck.pop()]
-    for s, cards in shown.items():
-        hole[s] = cards
     board5 = board_log[:5]
     while len(board5) < 5:
         board5.append(deck.pop())
-    return hole, board5
+    return hole, board5, known
 
 
 def _as_raw(row: dict) -> dict:
@@ -243,7 +276,7 @@ def replay_rows(rows: list[dict], label: str = "match") -> dict:
             })
             used_bot = bot
         bot.decisions.clear()
-        hole, board5 = _deal_cards(row, rng)
+        hole, board5, known_hole = _deal_cards(row, rng)
         bot.on_hand_start({
             "hand": hand_no, "seat": me, "hole_cards": hole[me], "players": ids, "button": lp.N - 1,
         })
@@ -299,11 +332,8 @@ def replay_rows(rows: list[dict], label: str = "match") -> dict:
 
         players = []
         for s in range(lp.N):
-            if s == me:
-                cards = list(hole[me])
-                src = "log"
-            elif s in shown_after:
-                cards = list(shown_after[s])
+            if known_hole[s]:
+                cards = list(hole[s])
                 src = "log"
             else:
                 cards = None
@@ -314,6 +344,9 @@ def replay_rows(rows: list[dict], label: str = "match") -> dict:
                 "position": POSITIONS[s],
                 "hole_cards": cards,
                 "cards_source": src,
+                # Cards used by the replay for this seat when the log does not
+                # contain them. The UI marks these as simulated.
+                "sim_cards": None if known_hole[s] else list(hole[s]),
             })
 
         logged_our = [(h["street"], h["action"], h.get("amount")) for h in (row.get("history") or [])
@@ -327,7 +360,24 @@ def replay_rows(rows: list[dict], label: str = "match") -> dict:
                 if (st, act, amt) != (nh["street"], nh["action"], nh.get("amount")):
                     changed.append(k + 1)
 
+        logged_history = [dict(h) for h in (row.get("history") or [])]
+        logged_pots = _pot_trace(logged_history)
+        logged_actions = []
+        for k, h in enumerate(logged_history):
+            logged_actions.append({
+                "step": k + 1,
+                "street": h.get("street", "preflop"),
+                "seat": int(h["seat"]),
+                "action": h["action"],
+                "amount": int(h["amount"]) if h.get("amount") is not None else None,
+                "pot_after": logged_pots[k],
+                "auto": bool(h.get("auto", False)),
+            })
         logged_pay = row.get("payoffs")
+        logged_payoffs = [int(x) if not isinstance(x, bool) else 0 for x in (logged_pay or [0] * lp.N)]
+        while len(logged_payoffs) < lp.N:
+            logged_payoffs.append(0)
+        logged_our_pay = logged_payoffs[me] if me < len(logged_payoffs) else None
         our_pay = int(payoffs[me])
         total_chips += our_pay
         hands_out.append(_clean({
@@ -340,14 +390,22 @@ def replay_rows(rows: list[dict], label: str = "match") -> dict:
             "actions": actions,
             "n_actions": len(actions),
             "payoffs": [int(x) for x in payoffs],
+            "logged": {
+                "actions": logged_actions,
+                "n_actions": len(logged_actions),
+                "board": list(row.get("board") or []),
+                "payoffs": logged_payoffs,
+                "our_payoff_chips": logged_our_pay,
+            },
             "logged_payoffs": logged_pay,
             "our_payoff_chips": our_pay,
             "our_payoff_bb": round(our_pay / BB, 2),
-            "logged_payoff_chips": int(logged_pay[me]) if isinstance(logged_pay, list) and me < len(logged_pay) else None,
+            "logged_payoff_chips": logged_our_pay,
             "result": "won" if our_pay > 0 else ("lost" if our_pay < 0 else "even"),
             "differs_from_log": len(changed) > 0 or len(logged_our) != len(new_our),
             "changed_our_action_numbers": changed,
             "our_folded": any(int(h["seat"]) == me and h["action"] == "fold" for h in history),
+            "logged_our_folded": any(int(h["seat"]) == me and h["action"] == "fold" for h in logged_history),
         }))
 
     if not hands_out:
@@ -356,7 +414,7 @@ def replay_rows(rows: list[dict], label: str = "match") -> dict:
     n = len(hands_out)
     return {
         "label": label,
-        "bot": "v28 (mybot/)",
+        "bot": "current bot (mybot/)",
         "total_hands": n,
         "chips": total_chips,
         "mbb_per_hand": round(total_chips / n / BB * 1000, 1),

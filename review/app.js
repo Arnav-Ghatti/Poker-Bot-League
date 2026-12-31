@@ -10,10 +10,14 @@
 
   let DATA = null;
   let hands = [];
+  let handsNew = [];
+  let handsLog = [];
   let visible = [];     // indexes into hands
   let vi = 0;           // index into visible
   let step = 0;         // moves done in the current hand (0..n_actions)
   let onlyChanged = false;
+  let viewMode = "new";  // "new" = current bot replay, "log" = uploaded bot log
+  let revealCards = true;
 
   const $ = (id) => document.getElementById(id);
 
@@ -83,9 +87,7 @@
     return b;
   }
 
-  function normReview(h, i) {
-    const rawPlayers = Array.isArray(h.players) ? h.players : [];
-    const seat = h.our_seat != null ? Number(h.our_seat) : 0;
+  function normPlayers(rawPlayers) {
     const players = rawPlayers.map((p, idx) => {
       const s = p.seat != null ? Number(p.seat) : idx;
       return {
@@ -94,17 +96,21 @@
         position: p.position || POSITIONS[s] || "",
         hole_cards: Array.isArray(p.hole_cards) ? p.hole_cards.slice(0, 2) : null,
         cards_source: p.cards_source || (p.hole_cards ? "log" : "hidden"),
+        sim_cards: Array.isArray(p.sim_cards) ? p.sim_cards.slice(0, 2) : null,
       };
     });
     for (let s = 0; s < 6 && players.length < 6; s++) {
       if (!players.some((p) => p.seat === s)) {
-        players.push({ seat: s, name: "Seat " + s, position: POSITIONS[s], hole_cards: null, cards_source: "hidden" });
+        players.push({ seat: s, name: "Seat " + s, position: POSITIONS[s], hole_cards: null, cards_source: "hidden", sim_cards: null });
       }
     }
     players.sort((a, b) => a.seat - b.seat);
-    const hist = Array.isArray(h.actions) ? h.actions : (Array.isArray(h.history) ? h.history : []);
+    return players;
+  }
+
+  function normActions(hist, withDecisions) {
     const pots = potTrace(hist);
-    const actions = hist.map((a, idx) => {
+    return hist.map((a, idx) => {
       const rec = {
         step: a.step != null ? Number(a.step) : idx + 1,
         street: a.street || "preflop",
@@ -114,14 +120,37 @@
         pot_after: a.pot_after != null ? Number(a.pot_after) : pots[idx],
         auto: !!a.auto,
       };
-      if (a.decision != null) rec.decision = a.decision;
+      if (withDecisions && a.decision != null) rec.decision = a.decision;
       return rec;
     });
-    const payoffs = Array.isArray(h.payoffs) ? h.payoffs.map((x) => Number(x) || 0) : [0, 0, 0, 0, 0, 0];
-    const ourPay = h.our_payoff_chips != null ? Number(h.our_payoff_chips) : (payoffs[seat] || 0);
+  }
+
+  function normReview(h, i, mode) {
+    const rawPlayers = Array.isArray(h.players) ? h.players : [];
+    const seat = h.our_seat != null ? Number(h.our_seat) : 0;
+    const players = normPlayers(rawPlayers);
+    const log = h.logged || null;
+    const useLog = mode === "log" && !!log;
+    const hist = useLog
+      ? (Array.isArray(log.actions) ? log.actions : [])
+      : (Array.isArray(h.actions) ? h.actions : (Array.isArray(h.history) ? h.history : []));
+    const actions = normActions(hist, !useLog);
+    const loggedBoard = useLog
+      ? (Array.isArray(log.board) ? log.board : [])
+      : (Array.isArray(h.logged_board) ? h.logged_board : (Array.isArray(h.board) ? h.board : []));
+    const activeBoard = useLog ? loggedBoard : (h.board_5 || h.board || []);
+    const payoffs = useLog && Array.isArray(log.payoffs)
+      ? log.payoffs.map((x) => Number(x) || 0)
+      : (Array.isArray(h.payoffs) ? h.payoffs.map((x) => Number(x) || 0) : [0, 0, 0, 0, 0, 0]);
+    let ourPay;
+    if (useLog && log.our_payoff_chips != null) ourPay = Number(log.our_payoff_chips);
+    else if (!useLog && h.our_payoff_chips != null) ourPay = Number(h.our_payoff_chips);
+    else ourPay = Number(payoffs[seat] || 0);
     let loggedPay = null;
-    if (h.logged_payoffs && h.logged_payoffs[seat] != null) loggedPay = Number(h.logged_payoffs[seat]);
+    if (log && log.our_payoff_chips != null) loggedPay = Number(log.our_payoff_chips);
+    else if (h.logged_payoffs && h.logged_payoffs[seat] != null) loggedPay = Number(h.logged_payoffs[seat]);
     else if (h.logged_v5_payoff_chips != null) loggedPay = Number(h.logged_v5_payoff_chips);
+    else if (h.logged_payoff_chips != null) loggedPay = Number(h.logged_payoff_chips);
     const handNo = h.hand != null ? Number(h.hand) : i;
     const session = h.session != null ? Number(h.session) : Math.floor(handNo / 100);
     return {
@@ -129,8 +158,8 @@
       session: session,
       our_seat: seat,
       players: players,
-      board_5: padBoard(h.board_5 || h.board),
-      logged_board: h.logged_board || h.board || [],
+      board_5: padBoard(activeBoard),
+      logged_board: loggedBoard,
       actions: actions,
       n_actions: actions.length,
       payoffs: payoffs,
@@ -149,11 +178,14 @@
     const list = Array.isArray(parsed) ? parsed
       : (parsed && Array.isArray(parsed.hands) ? parsed.hands : null);
     if (!list || !list.length) throw new Error("No hands found in this file.");
-    const handsOut = list.map((h, i) => normReview(h, i));
+    const handsOut = list.map((h, i) => normReview(h, i, "new"));
+    const loggedOut = list.map((h, i) => normReview(h, i, "log"));
     const total = handsOut.length;
     const chips = handsOut.reduce((s, h) => s + (Number(h.our_payoff_chips) || 0), 0);
+    const loggedChips = loggedOut.reduce((s, h) => s + (Number(h.our_payoff_chips) || 0), 0);
     const mbb = parsed && parsed.mbb_per_hand != null
       ? Number(parsed.mbb_per_hand) : +(chips / total / BB * 1000).toFixed(1);
+    const loggedMbb = +(loggedChips / total / BB * 1000).toFixed(1);
     const changed = handsOut.filter((h) => h.differs_from_log).length;
     return {
       label: (parsed && parsed.label) || fileName || "uploaded file",
@@ -161,8 +193,11 @@
       total_hands: total,
       chips: chips,
       mbb_per_hand: mbb,
+      logged_chips: loggedChips,
+      logged_mbb_per_hand: loggedMbb,
       changed: changed,
       hands: handsOut,
+      loggedHands: loggedOut,
     };
   }
 
@@ -188,10 +223,10 @@
   function renderMeta() {
     $("changed-count").textContent = DATA.changed;
     let html = `<b>${DATA.total_hands}</b> hands · ${escapeHTML(DATA.label)}`;
-    if (DATA.bot) html += ` · ${escapeHTML(DATA.bot)} in our seat`;
-    html += ` · score <b>${DATA.mbb_per_hand >= 0 ? "+" : ""}${DATA.mbb_per_hand} mbb/hand</b> ` +
-      `(${signed(DATA.chips)} chips)`;
-    if (DATA.changed) html += ` · bot changed the play in <b>${DATA.changed}</b> hands`;
+    html += ` · <b>New bot</b>: ${DATA.mbb_per_hand >= 0 ? "+" : ""}${DATA.mbb_per_hand} mbb/hand (${signed(DATA.chips)})`;
+    html += ` · <b>Uploaded bot</b>: ${DATA.logged_mbb_per_hand >= 0 ? "+" : ""}${DATA.logged_mbb_per_hand} mbb/hand (${signed(DATA.logged_chips)})`;
+    if (DATA.changed) html += ` · new bot changed <b>${DATA.changed}</b> hands`;
+    html += ` · viewing <b>${viewMode === "log" ? "uploaded bot log" : "new bot replay"}</b>`;
     $("meta").innerHTML = html;
   }
 
@@ -227,13 +262,20 @@
       div.style.left = pos.x + "%";
       div.style.top = pos.y + "%";
 
-      const cards = (Array.isArray(p.hole_cards) && p.hole_cards.length
-        ? p.hole_cards
-        : [null, null]).map((c) => cardHTML(c, {
-          small: true,
-          sampled: p.cards_source === "sampled",
-          title: c ? "" : "Card not known (not in the log)",
-        })).join("");
+      const knownCards = Array.isArray(p.hole_cards) && p.hole_cards.length;
+      let shownCards = knownCards ? p.hole_cards : [null, null];
+      let sampledCards = p.cards_source === "sampled";
+      if (!knownCards && revealCards && Array.isArray(p.sim_cards) && p.sim_cards.length) {
+        shownCards = p.sim_cards;
+        sampledCards = true;
+      }
+      const cards = shownCards.map((c) => cardHTML(c, {
+        small: true,
+        sampled: sampledCards,
+        title: c
+          ? (sampledCards ? "Simulated card (not in the log)" : "")
+          : "Card not known (not in the log)",
+      })).join("");
       const la = st.lastAct[p.seat];
       let bubbleCls = "bubble";
       let bubbleTxt = "";
@@ -319,6 +361,10 @@
 
   function renderDecision(h) {
     const box = $("decision");
+    if (viewMode === "log") {
+      box.innerHTML = `<p class="muted">Viewing the uploaded bot's logged play. Switch to <b>New bot replay</b> to see the current bot's decisions.</p>`;
+      return;
+    }
     const a = findOurDecision(h, step);
     if (!a) {
       const hasAny = h.actions.some((x) => x.seat === h.our_seat && x.decision);
@@ -369,7 +415,7 @@
   /* ---------- move log ---------- */
   function renderMoveLog(h) {
     const box = $("movelog");
-    const ourChanges = new Set(h.changed_our_action_numbers || []);
+    const ourChanges = viewMode === "new" ? new Set(h.changed_our_action_numbers || []) : new Set();
     let html = `<div class="mv-start ${step === 0 ? "current" : ""}" data-step="0">Start of hand · blinds 50 / 100</div>`;
     let ourNo = 0;
     h.actions.forEach((a) => {
@@ -453,6 +499,25 @@
       step = 0;
       if (DATA) renderAll();
     });
+    $("view-mode").addEventListener("change", (e) => {
+      if (!DATA) return;
+      viewMode = e.target.value === "log" ? "log" : "new";
+      const keepHand = curHand() ? curHand().hand : null;
+      const keepStep = step;
+      hands = viewMode === "log" ? handsLog : handsNew;
+      rebuildVisible();
+      const idx = hands.findIndex((h) => h.hand === keepHand);
+      const pos = visible.indexOf(idx);
+      vi = pos >= 0 ? pos : 0;
+      step = keepStep;
+      renderMeta();
+      renderAll();
+    });
+    $("reveal-cards").checked = true;
+    $("reveal-cards").addEventListener("change", (e) => {
+      revealCards = e.target.checked;
+      if (DATA) renderAll();
+    });
 
     document.querySelectorAll(".tab").forEach((t) => {
       t.addEventListener("click", () => {
@@ -505,9 +570,15 @@
       catch (e) { throw new Error("Server reply was not JSON. Is review/server.py running?"); }
       if (!res.ok || payload.error) throw new Error(payload.error || ("HTTP " + res.status));
       DATA = buildDataset(payload, file.name);
-      hands = DATA.hands;
+      handsNew = DATA.hands;
+      handsLog = DATA.loggedHands;
+      hands = handsNew;
+      viewMode = "new";
+      $("view-mode").value = "new";
       onlyChanged = false;
       $("only-changed").checked = false;
+      revealCards = true;
+      $("reveal-cards").checked = true;
       vi = 0;
       step = 0;
       rebuildVisible();

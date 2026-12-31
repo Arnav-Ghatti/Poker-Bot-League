@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Poker match review — v10 replay</title>
-<link rel="stylesheet" href="style.css">
+<title>Poker match review</title>
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><span class="logo">♠</span> Poker match review · latest bot (v10)</div>
+  <div class="brand"><span class="logo">♠</span> Poker match review</div>
   <div id="meta" class="meta">No file loaded</div>
   <label class="upload-btn" title="Open a match log or hands JSON file">
     Load JSON file
@@ -21,8 +21,9 @@
     <div id="dropzone" class="dropzone">
       <div class="dz-title">Drop a match hands file here</div>
       <div class="dz-sub">or click to choose a file. Accepted: a league match log (<code>.jsonl</code> or a JSON array of hands)
-        or a review JSON. The server runs the latest bot (v8) in our seat on every hand, then you can step through the play.
-        Start the server with <code>python review/server.py</code> and open <code>http://127.0.0.1:8765/</code>.</div>
+        or a review JSON. The server runs the current bot in <code>mybot/</code> in our seat on every hand. Switch the view
+        to <b>Uploaded bot log</b> to see the original play, and tick <b>Show other bots' cards</b> to reveal known or
+        simulated cards. Start the server with <code>python review/server.py</code> and open <code>http://127.0.0.1:8765/</code>.</div>
       <div id="dz-status" class="dz-status"></div>
       <div id="dz-error" class="dz-error"></div>
     </div>
@@ -32,6 +33,16 @@
       <button id="btn-prev-hand" title="Previous hand (P)">⏮ Prev hand</button>
       <select id="hand-select" title="Jump to a hand"></select>
       <button id="btn-next-hand" title="Next hand (N)">Next hand ⏭</button>
+      <label class="toggle" title="Switch between the new bot replay and the uploaded match log">
+        View
+        <select id="view-mode">
+          <option value="new">New bot replay</option>
+          <option value="log">Uploaded bot log</option>
+        </select>
+      </label>
+      <label class="toggle" title="Reveal other bots' cards. Simulated cards are striped when the log does not contain them.">
+        <input type="checkbox" id="reveal-cards" checked> Show other bots' cards
+      </label>
       <label class="toggle" title="Show only hands where our bot played differently from the logged hand">
         <input type="checkbox" id="only-changed"> Only hands where our bot changed the play (<span id="changed-count">0</span>)
       </label>
@@ -60,7 +71,7 @@
     <div class="legend">
       <span><i class="dot us"></i> our bot (our seat)</span>
       <span><i class="dot changed"></i> move where our bot changed the logged play</span>
-      <span><i class="dot sampled"></i> board card not in the log (sampled from the deck)</span>
+      <span><i class="dot sampled"></i> simulated card not in the log (striped)</span>
       <span><i class="dot hidden"></i> card not known</span>
       <span>Keyboard: ← → step · P / N hand · Home / End</span>
     </div>
@@ -83,6 +94,6 @@
   </aside>
 </main>
 
-<script src="app.js"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>
