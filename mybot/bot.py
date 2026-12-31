@@ -161,6 +161,18 @@ class PokerBot(Bot):
         my_ord = POSTFLOP_ORDER.get(my_seat, my_seat)
         return all(my_ord > POSTFLOP_ORDER.get(o, o) for o in opps)
 
+    def _river_missed_draw(self, s: State, hinfo: dict) -> bool:
+        """True when we had a flush/straight draw on the turn and missed it on the river."""
+        if s.street != "river" or hinfo.get("cat", 0) != 0:
+            return False
+        board = to_ints(s.board)
+        if len(board) < 4:
+            return False
+        turn_board = board[:4]
+        turn_binfo = analyze_board(turn_board)
+        turn_hinfo = analyze_hand(to_ints(s.hole_cards), turn_board, turn_binfo)
+        return bool(turn_hinfo.get("fd") or turn_hinfo.get("oesd") or turn_hinfo.get("gutshot"))
+
     def _sim_budget(self, s: State) -> int:
         tb = s.get("time_bank_ms", 10_000)
         hands_left = max(1, self.hands_total - s.hand)
@@ -696,6 +708,12 @@ class PokerBot(Bot):
                 and hinfo.get("cat", 0) <= 1
                 and (hsum.get("bet_frac") or 0) >= 0.60):
             return teacher_action
+        # v32: keep the river missed-draw fold with high card below queen-high.
+        if (facing and st == "river" and teacher_cls == 0
+                and hinfo.get("cat", 0) == 0
+                and self._river_missed_draw(s, hinfo)
+                and max(hinfo.get("hr0", -1), hinfo.get("hr1", -1)) < 10):
+            return teacher_action
         acting = self.nn is not None or self.explore > 0 or self.force_behavior_cls is not None
         if not acting and not self.record_samples:
             return teacher_action
@@ -915,6 +933,15 @@ class PokerBot(Bot):
         pot_odds = to_call / max(1, s.pot + to_call)
         bet_frac = hsum["bet_frac"]
         facing_raise = hsum["hero_was_raised_cur"] or hsum["cur_bets"] >= 2
+
+        # v32: if we chased a flush or straight draw to the river and missed,
+        # fold high-card hands below queen-high. A/K/Q hole-card high can still
+        # use the normal equity and pot-odds call line. Pairs and better keep
+        # their normal call/raise rules.
+        if st == "river" and self._river_missed_draw(s, hinfo):
+            hole_high = max(hinfo.get("hr0", -1), hinfo.get("hr1", -1))
+            if hole_high < 10:  # Q=10, K=11, A=12
+                return check() if s.can_check else fold()
 
         is_monster = (
             cat >= 6
