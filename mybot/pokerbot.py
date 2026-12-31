@@ -51,6 +51,10 @@ class State(dict):
         return self["legal"]["raise"] is not None
 
     @property
+    def can_call(self) -> bool:
+        return bool(self["legal"].get("call", False))
+
+    @property
     def min_raise(self) -> int:
         return self["legal"]["raise"]["min"] if self.can_raise else 0
 
